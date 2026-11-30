@@ -1014,3 +1014,243 @@ window.toggleInventoryModal = function () {
 document.addEventListener("DOMContentLoaded", function () {
     loadInventoryDataset();
 });
+// --------------------------------------------------------------------------
+// LAYER BATAS DESA (Batas_desa_leaflet.geojson) + LABEL WADMKD + PENCARIAN
+// --------------------------------------------------------------------------
+window.groupBatasDesa = window.groupBatasDesa || L.layerGroup();
+window._villageSearchIndex = [];
+
+function getVillageLabelText(props) {
+    if (!props) return "";
+    return String(props.WADMKD || props.NAMOBJ || "").trim();
+}
+
+function buildVillagePopupHtml(props) {
+    const p = props || {};
+    const namobj = p.NAMOBJ ?? "-";
+    const wadmkc = p.WADMKC ?? "-";
+    const wadmkd = p.WADMKD ?? "-";
+    const wadmkk = p.WADMKK ?? "-";
+
+    return `
+        <div style="font-size: 12px; line-height: 1.5; min-width: 190px;">
+            <div style="font-weight: bold; font-size: 13px; color: #0284c7; margin-bottom: 4px; border-bottom: 1px solid #cbd5e1; padding-bottom: 3px;">
+                🏘️ Info Batas Desa
+            </div>
+            <div><b>NAMOBJ:</b> ${namobj}</div>
+            <div><b>WADMKC:</b> ${wadmkc}</div>
+            <div><b>WADMKD:</b> ${wadmkd}</div>
+            <div><b>WADMKK:</b> ${wadmkk}</div>
+        </div>
+    `;
+}
+
+function createVillageLabelIcon(labelText) {
+    return L.divIcon({
+        className: 'village-wadmkd-label',
+        html: `<span style="
+            display: inline-block;
+            background: rgba(15, 23, 42, 0.78);
+            color: #fde047;
+            border: 1px solid rgba(253, 224, 71, 0.7);
+            padding: 1px 6px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: bold;
+            white-space: nowrap;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.9);
+            pointer-events: none;
+        ">${labelText}</span>`,
+        iconSize: [0, 0],
+        iconAnchor: [0, 0]
+    });
+}
+
+async function loadBatasDesaLayer() {
+    const targetMap = window.currentMap || (typeof map !== "undefined" ? map : null);
+    if (!targetMap) return;
+
+    try {
+        const res = await fetch('/static/Batas_desa_leaflet.geojson');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const geojsonData = await res.json();
+
+        if (!geojsonData || !Array.isArray(geojsonData.features)) return;
+
+        window.groupBatasDesa.clearLayers();
+        window._villageSearchIndex = [];
+
+        const labelMarkersGroup = L.layerGroup();
+
+        const geoJsonLayer = L.geoJSON(geojsonData, {
+            style: function () {
+                return {
+                    color: '#facc15',
+                    weight: 2,
+                    opacity: 0.9,
+                    fillColor: '#facc15',
+                    fillOpacity: 0.06,
+                    dashArray: '5, 4'
+                };
+            },
+            onEachFeature: function (feature, layer) {
+                const p = feature.properties || {};
+                const wadmkd = String(p.WADMKD || "").trim();
+                const namobj = String(p.NAMOBJ || "").trim();
+                const wadmkc = String(p.WADMKC || "").trim();
+                const wadmkk = String(p.WADMKK || "").trim();
+
+                layer.bindPopup(buildVillagePopupHtml(p));
+
+                layer.on({
+                    mouseover: function (e) {
+                        const l = e.target;
+                        if (l.setStyle) {
+                            l.setStyle({
+                                weight: 3,
+                                fillOpacity: 0.2
+                            });
+                        }
+                    },
+                    mouseout: function (e) {
+                        geoJsonLayer.resetStyle(e.target);
+                    }
+                });
+
+                // Pasang label WADMKD di tengah bidang poligon
+                const labelText = getVillageLabelText(p);
+                let centerLatLng = null;
+                if (layer.getBounds && layer.getBounds().isValid()) {
+                    centerLatLng = layer.getBounds().getCenter();
+                }
+
+                if (labelText && centerLatLng) {
+                    const lblMarker = L.marker(centerLatLng, {
+                        icon: createVillageLabelIcon(labelText),
+                        interactive: false
+                    });
+                    labelMarkersGroup.addLayer(lblMarker);
+                }
+
+                // Simpan ke indeks pencarian nama desa
+                const searchTokens = [wadmkd, namobj, wadmkc, wadmkk]
+                    .filter(Boolean)
+                    .map(s => s.toLowerCase());
+
+                if (searchTokens.length > 0) {
+                    window._villageSearchIndex.push({
+                        wadmkd,
+                        namobj,
+                        wadmkc,
+                        wadmkk,
+                        searchText: searchTokens.join(" | "),
+                        layer,
+                        centerLatLng
+                    });
+                }
+            }
+        });
+
+        window.groupBatasDesa.addLayer(geoJsonLayer);
+
+        // Tampilkan label WADMKD otomatis saat zoom >= 13 (bisa disesuaikan)
+        const syncVillageLabelsByZoom = () => {
+            if (!targetMap.hasLayer(window.groupBatasDesa)) {
+                if (targetMap.hasLayer(labelMarkersGroup)) {
+                    targetMap.removeLayer(labelMarkersGroup);
+                }
+                return;
+            }
+            if (targetMap.getZoom() >= 13) {
+                if (!targetMap.hasLayer(labelMarkersGroup)) {
+                    targetMap.addLayer(labelMarkersGroup);
+                }
+            } else {
+                if (targetMap.hasLayer(labelMarkersGroup)) {
+                    targetMap.removeLayer(labelMarkersGroup);
+                }
+            }
+        };
+
+        targetMap.on("zoomend moveend", syncVillageLabelsByZoom);
+        window.groupBatasDesa.on("add", syncVillageLabelsByZoom);
+        window.groupBatasDesa.on("remove", () => {
+            if (targetMap.hasLayer(labelMarkersGroup)) {
+                targetMap.removeLayer(labelMarkersGroup);
+            }
+        });
+
+        if (!targetMap.hasLayer(window.groupBatasDesa)) {
+            window.groupBatasDesa.addTo(targetMap);
+        }
+        syncVillageLabelsByZoom();
+
+        console.log(`🏘️ Layer Batas Desa termuat: ${geojsonData.features.length} desa.`);
+    } catch (err) {
+        console.warn("Gagal memuat Batas_desa_leaflet.geojson:", err);
+    }
+}
+
+// Fungsi pencarian nama desa (WADMKD / NAMOBJ)
+window.searchVillageBoundary = function (rawQuery) {
+    const q = String(rawQuery || "").trim().toLowerCase();
+    if (!q || !Array.isArray(window._villageSearchIndex) || window._villageSearchIndex.length === 0) {
+        return false;
+    }
+
+    const targetMap = window.currentMap || (typeof map !== "undefined" ? map : null);
+    if (!targetMap) return false;
+
+    // Prioritaskan kecocokan persis WADMKD/NAMOBJ, lalu partial match
+    let match = window._villageSearchIndex.find(item =>
+        item.wadmkd.toLowerCase() === q || item.namobj.toLowerCase() === q
+    );
+    if (!match) {
+        match = window._villageSearchIndex.find(item =>
+            item.wadmkd.toLowerCase().includes(q) || item.namobj.toLowerCase().includes(q)
+        );
+    }
+    if (!match) {
+        match = window._villageSearchIndex.find(item => item.searchText.includes(q));
+    }
+
+    if (match && match.layer) {
+        if (!targetMap.hasLayer(window.groupBatasDesa)) {
+            window.groupBatasDesa.addTo(targetMap);
+        }
+        if (match.layer.getBounds && match.layer.getBounds().isValid()) {
+            targetMap.fitBounds(match.layer.getBounds(), { padding: [30, 30], maxZoom: 15 });
+        } else if (match.centerLatLng) {
+            targetMap.setView(match.centerLatLng, 15);
+        }
+        if (match.layer.openPopup) {
+            setTimeout(() => match.layer.openPopup(), 250);
+        }
+        return true;
+    }
+
+    return false;
+};
+
+document.addEventListener("DOMContentLoaded", function () {
+    setTimeout(loadBatasDesaLayer, 300);
+
+    // Hubungkan otomatis ke #searchBox jika keyword cocok dengan nama desa
+    const searchBoxEl = document.getElementById("searchBox");
+    if (searchBoxEl) {
+        searchBoxEl.addEventListener("keydown", function (e) {
+            if (e.key === "Enter") {
+                const val = searchBoxEl.value.trim();
+                if (val && typeof window.searchVillageBoundary === "function") {
+                    // Beri jeda singkat agar pencarian stasiun/objek utama jalan dulu jika ada
+                    setTimeout(() => {
+                        const popupOpen = document.querySelector(".leaflet-popup");
+                        if (!popupOpen) {
+                            window.searchVillageBoundary(val);
+                        }
+                    }, 120);
+                }
+            }
+        }, true);
+    }
+});
