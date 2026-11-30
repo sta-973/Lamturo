@@ -1019,238 +1019,609 @@ document.addEventListener("DOMContentLoaded", function () {
 // --------------------------------------------------------------------------
 window.groupBatasDesa = window.groupBatasDesa || L.layerGroup();
 window._villageSearchIndex = [];
+window._batasDesaGeojsonCache = null;
 
 function getVillageLabelText(props) {
-    if (!props) return "";
-    return String(props.WADMKD || props.NAMOBJ || "").trim();
+  if (!props) return "";
+  return String(props.WADMKD || props.NAMOBJ || "").trim();
 }
 
 function buildVillagePopupHtml(props) {
-    const p = props || {};
-    const namobj = p.NAMOBJ ?? "-";
-    const wadmkc = p.WADMKC ?? "-";
-    const wadmkd = p.WADMKD ?? "-";
-    const wadmkk = p.WADMKK ?? "-";
+  const p = props || {};
+  const namobj = p.NAMOBJ ?? "-";
+  const wadmkc = p.WADMKC ?? "-";
+  const wadmkd = p.WADMKD ?? "-";
+  const wadmkk = p.WADMKK ?? "-";
 
-    return `
-        <div style="font-size: 12px; line-height: 1.5; min-width: 190px;">
-            <div style="font-weight: bold; font-size: 13px; color: #0284c7; margin-bottom: 4px; border-bottom: 1px solid #cbd5e1; padding-bottom: 3px;">
-                🏘️ Info Batas Desa
-            </div>
-            <div><b>NAMOBJ:</b> ${namobj}</div>
-            <div><b>WADMKC:</b> ${wadmkc}</div>
-            <div><b>WADMKD:</b> ${wadmkd}</div>
-            <div><b>WADMKK:</b> ${wadmkk}</div>
-        </div>
-    `;
+  return `
+    <div style="font-size: 12px; line-height: 1.5; min-width: 190px;">
+      <div style="font-weight: bold; font-size: 13px; color: #0284c7; margin-bottom: 4px; border-bottom: 1px solid #cbd5e1; padding-bottom: 3px;">
+        🏘️ Info Batas Desa
+      </div>
+      <div><b>NAMOBJ:</b> ${namobj}</div>
+      <div><b>WADMKC:</b> ${wadmkc}</div>
+      <div><b>WADMKD:</b> ${wadmkd}</div>
+      <div><b>WADMKK:</b> ${wadmkk}</div>
+    </div>
+  `;
 }
 
 function createVillageLabelIcon(labelText) {
-    return L.divIcon({
-        className: 'village-wadmkd-label',
-        html: `<span style="
-            display: inline-block;
-            background: rgba(15, 23, 42, 0.78);
-            color: #fde047;
-            border: 1px solid rgba(253, 224, 71, 0.7);
-            padding: 1px 6px;
-            border-radius: 4px;
-            font-size: 11px;
-            font-weight: bold;
-            white-space: nowrap;
-            text-shadow: 0 1px 2px rgba(0,0,0,0.9);
-            pointer-events: none;
-        ">${labelText}</span>`,
-        iconSize: [0, 0],
-        iconAnchor: [0, 0]
-    });
+  return L.divIcon({
+    className: 'village-wadmkd-label',
+    html: `<span style="
+      display: inline-block;
+      background: rgba(15, 23, 42, 0.78);
+      color: #fde047;
+      border: 1px solid rgba(253, 224, 71, 0.7);
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: bold;
+      white-space: nowrap;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.9);
+      pointer-events: none;
+    ">${labelText}</span>`,
+    iconSize: [0, 0],
+    iconAnchor: [0, 0]
+  });
+}
+
+async function fetchFirstAvailableJson(urls) {
+  for (const url of urls) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) {
+        const json = await res.json();
+        return { json, url };
+      }
+    } catch (_) {
+      // Coba kandidat path berikutnya
+    }
+  }
+  return { json: null, url: null };
 }
 
 async function loadBatasDesaLayer() {
-    const targetMap = window.currentMap || (typeof map !== "undefined" ? map : null);
-    if (!targetMap) return;
+  const targetMap = window.currentMap || (typeof map !== "undefined" ? map : null);
+  if (!targetMap) return null;
 
-    try {
-        const res = await fetch('/static/Batas_desa_leaflet.geojson');
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const geojsonData = await res.json();
+  try {
+    const { json: geojsonData, url } = await fetchFirstAvailableJson([
+      '/static/Batas_desa_leaflet.geojson',
+      '/static/batas_desa_leaflet.geojson',
+      '/static/geojson/Batas_desa_leaflet.geojson'
+    ]);
 
-        if (!geojsonData || !Array.isArray(geojsonData.features)) return;
-
-        window.groupBatasDesa.clearLayers();
-        window._villageSearchIndex = [];
-
-        const labelMarkersGroup = L.layerGroup();
-
-        const geoJsonLayer = L.geoJSON(geojsonData, {
-            style: function () {
-                return {
-                    color: '#facc15',
-                    weight: 2,
-                    opacity: 0.9,
-                    fillColor: '#facc15',
-                    fillOpacity: 0.06,
-                    dashArray: '5, 4'
-                };
-            },
-            onEachFeature: function (feature, layer) {
-                const p = feature.properties || {};
-                const wadmkd = String(p.WADMKD || "").trim();
-                const namobj = String(p.NAMOBJ || "").trim();
-                const wadmkc = String(p.WADMKC || "").trim();
-                const wadmkk = String(p.WADMKK || "").trim();
-
-                layer.bindPopup(buildVillagePopupHtml(p));
-
-                layer.on({
-                    mouseover: function (e) {
-                        const l = e.target;
-                        if (l.setStyle) {
-                            l.setStyle({
-                                weight: 3,
-                                fillOpacity: 0.2
-                            });
-                        }
-                    },
-                    mouseout: function (e) {
-                        geoJsonLayer.resetStyle(e.target);
-                    }
-                });
-
-                // Pasang label WADMKD di tengah bidang poligon
-                const labelText = getVillageLabelText(p);
-                let centerLatLng = null;
-                if (layer.getBounds && layer.getBounds().isValid()) {
-                    centerLatLng = layer.getBounds().getCenter();
-                }
-
-                if (labelText && centerLatLng) {
-                    const lblMarker = L.marker(centerLatLng, {
-                        icon: createVillageLabelIcon(labelText),
-                        interactive: false
-                    });
-                    labelMarkersGroup.addLayer(lblMarker);
-                }
-
-                // Simpan ke indeks pencarian nama desa
-                const searchTokens = [wadmkd, namobj, wadmkc, wadmkk]
-                    .filter(Boolean)
-                    .map(s => s.toLowerCase());
-
-                if (searchTokens.length > 0) {
-                    window._villageSearchIndex.push({
-                        wadmkd,
-                        namobj,
-                        wadmkc,
-                        wadmkk,
-                        searchText: searchTokens.join(" | "),
-                        layer,
-                        centerLatLng
-                    });
-                }
-            }
-        });
-
-        window.groupBatasDesa.addLayer(geoJsonLayer);
-
-        // Tampilkan label WADMKD otomatis saat zoom >= 13 (bisa disesuaikan)
-        const syncVillageLabelsByZoom = () => {
-            if (!targetMap.hasLayer(window.groupBatasDesa)) {
-                if (targetMap.hasLayer(labelMarkersGroup)) {
-                    targetMap.removeLayer(labelMarkersGroup);
-                }
-                return;
-            }
-            if (targetMap.getZoom() >= 13) {
-                if (!targetMap.hasLayer(labelMarkersGroup)) {
-                    targetMap.addLayer(labelMarkersGroup);
-                }
-            } else {
-                if (targetMap.hasLayer(labelMarkersGroup)) {
-                    targetMap.removeLayer(labelMarkersGroup);
-                }
-            }
-        };
-
-        targetMap.on("zoomend moveend", syncVillageLabelsByZoom);
-        window.groupBatasDesa.on("add", syncVillageLabelsByZoom);
-        window.groupBatasDesa.on("remove", () => {
-            if (targetMap.hasLayer(labelMarkersGroup)) {
-                targetMap.removeLayer(labelMarkersGroup);
-            }
-        });
-
-        if (!targetMap.hasLayer(window.groupBatasDesa)) {
-            window.groupBatasDesa.addTo(targetMap);
-        }
-        syncVillageLabelsByZoom();
-
-        console.log(`🏘️ Layer Batas Desa termuat: ${geojsonData.features.length} desa.`);
-    } catch (err) {
-        console.warn("Gagal memuat Batas_desa_leaflet.geojson:", err);
+    if (!geojsonData || !Array.isArray(geojsonData.features)) {
+      console.warn("⚠️ Batas_desa_leaflet.geojson tidak ditemukan atau kosong.");
+      return null;
     }
+
+    window._batasDesaGeojsonCache = geojsonData;
+    window.groupBatasDesa.clearLayers();
+    window._villageSearchIndex = [];
+
+    const labelMarkersGroup = L.layerGroup();
+
+    const geoJsonLayer = L.geoJSON(geojsonData, {
+      style: function () {
+        return {
+          color: '#facc15',
+          weight: 2,
+          opacity: 0.9,
+          fillColor: '#facc15',
+          fillOpacity: 0.06,
+          dashArray: '5, 4'
+        };
+      },
+      onEachFeature: function (feature, layer) {
+        const p = feature.properties || {};
+        const wadmkd = String(p.WADMKD || "").trim();
+        const namobj = String(p.NAMOBJ || "").trim();
+        const wadmkc = String(p.WADMKC || "").trim();
+        const wadmkk = String(p.WADMKK || "").trim();
+
+        layer.bindPopup(buildVillagePopupHtml(p));
+
+        layer.on({
+          mouseover: function (e) {
+            const l = e.target;
+            if (l.setStyle) {
+              l.setStyle({ weight: 3, fillOpacity: 0.2 });
+            }
+          },
+          mouseout: function (e) {
+            geoJsonLayer.resetStyle(e.target);
+          }
+        });
+
+        const labelText = getVillageLabelText(p);
+        let centerLatLng = null;
+        if (layer.getBounds && layer.getBounds().isValid()) {
+          centerLatLng = layer.getBounds().getCenter();
+        }
+
+        if (labelText && centerLatLng) {
+          const lblMarker = L.marker(centerLatLng, {
+            icon: createVillageLabelIcon(labelText),
+            interactive: false
+          });
+          labelMarkersGroup.addLayer(lblMarker);
+        }
+
+        const searchTokens = [wadmkd, namobj, wadmkc, wadmkk]
+          .filter(Boolean)
+          .map(s => s.toLowerCase());
+
+        if (searchTokens.length > 0) {
+          window._villageSearchIndex.push({
+            wadmkd,
+            namobj,
+            wadmkc,
+            wadmkk,
+            searchText: searchTokens.join(" | "),
+            layer,
+            centerLatLng
+          });
+        }
+      }
+    });
+
+    window.groupBatasDesa.addLayer(geoJsonLayer);
+
+    const syncVillageLabelsByZoom = () => {
+      if (!targetMap.hasLayer(window.groupBatasDesa)) {
+        if (targetMap.hasLayer(labelMarkersGroup)) {
+          targetMap.removeLayer(labelMarkersGroup);
+        }
+        return;
+      }
+      if (targetMap.getZoom() >= 13) {
+        if (!targetMap.hasLayer(labelMarkersGroup)) {
+          targetMap.addLayer(labelMarkersGroup);
+        }
+      } else {
+        if (targetMap.hasLayer(labelMarkersGroup)) {
+          targetMap.removeLayer(labelMarkersGroup);
+        }
+      }
+    };
+
+    targetMap.on("zoomend moveend", syncVillageLabelsByZoom);
+    window.groupBatasDesa.on("add", syncVillageLabelsByZoom);
+    window.groupBatasDesa.on("remove", () => {
+      if (targetMap.hasLayer(labelMarkersGroup)) {
+        targetMap.removeLayer(labelMarkersGroup);
+      }
+    });
+
+    if (!targetMap.hasLayer(window.groupBatasDesa)) {
+      window.groupBatasDesa.addTo(targetMap);
+    }
+    syncVillageLabelsByZoom();
+
+    console.log(`🏘️ Layer Batas Desa termuat (${url}): ${geojsonData.features.length} fitur.`);
+    return geojsonData;
+  } catch (err) {
+    console.warn("Gagal memuat Batas_desa_leaflet.geojson:", err);
+    return null;
+  }
 }
 
-// Fungsi pencarian nama desa (WADMKD / NAMOBJ)
 window.searchVillageBoundary = function (rawQuery) {
-    const q = String(rawQuery || "").trim().toLowerCase();
-    if (!q || !Array.isArray(window._villageSearchIndex) || window._villageSearchIndex.length === 0) {
-        return false;
-    }
-
-    const targetMap = window.currentMap || (typeof map !== "undefined" ? map : null);
-    if (!targetMap) return false;
-
-    // Prioritaskan kecocokan persis WADMKD/NAMOBJ, lalu partial match
-    let match = window._villageSearchIndex.find(item =>
-        item.wadmkd.toLowerCase() === q || item.namobj.toLowerCase() === q
-    );
-    if (!match) {
-        match = window._villageSearchIndex.find(item =>
-            item.wadmkd.toLowerCase().includes(q) || item.namobj.toLowerCase().includes(q)
-        );
-    }
-    if (!match) {
-        match = window._villageSearchIndex.find(item => item.searchText.includes(q));
-    }
-
-    if (match && match.layer) {
-        if (!targetMap.hasLayer(window.groupBatasDesa)) {
-            window.groupBatasDesa.addTo(targetMap);
-        }
-        if (match.layer.getBounds && match.layer.getBounds().isValid()) {
-            targetMap.fitBounds(match.layer.getBounds(), { padding: [30, 30], maxZoom: 15 });
-        } else if (match.centerLatLng) {
-            targetMap.setView(match.centerLatLng, 15);
-        }
-        if (match.layer.openPopup) {
-            setTimeout(() => match.layer.openPopup(), 250);
-        }
-        return true;
-    }
-
+  const q = String(rawQuery || "").trim().toLowerCase();
+  if (!q || !Array.isArray(window._villageSearchIndex) || window._villageSearchIndex.length === 0) {
     return false;
+  }
+
+  const targetMap = window.currentMap || (typeof map !== "undefined" ? map : null);
+  if (!targetMap) return false;
+
+  let match = window._villageSearchIndex.find(item =>
+    item.wadmkd.toLowerCase() === q || item.namobj.toLowerCase() === q
+  );
+  if (!match) {
+    match = window._villageSearchIndex.find(item =>
+      item.wadmkd.toLowerCase().includes(q) || item.namobj.toLowerCase().includes(q)
+    );
+  }
+  if (!match) {
+    match = window._villageSearchIndex.find(item => item.searchText.includes(q));
+  }
+
+  if (match && match.layer) {
+    if (!targetMap.hasLayer(window.groupBatasDesa)) {
+      window.groupBatasDesa.addTo(targetMap);
+    }
+    if (match.layer.getBounds && match.layer.getBounds().isValid()) {
+      targetMap.fitBounds(match.layer.getBounds(), { padding: [30, 30], maxZoom: 15 });
+    } else if (match.centerLatLng) {
+      targetMap.setView(match.centerLatLng, 15);
+    }
+    if (match.layer.openPopup) {
+      setTimeout(() => match.layer.openPopup(), 250);
+    }
+    return true;
+  }
+
+  return false;
+};
+
+// --------------------------------------------------------------------------
+// LAYER BANGUNAN_EAST (bangunan_leaflet.geojson) & REKAP PER DESA
+// --------------------------------------------------------------------------
+window.groupBangunanEast = window.groupBangunanEast || L.layerGroup();
+window._bangunanGeojsonCache = null;
+window._bangunanRekapCache = {
+  totalBangunan: 0,
+  luarDesa: 0,
+  rows: []
+};
+
+function pointInRing(pt, ring) {
+  const x = pt[0], y = pt[1];
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0], yi = ring[i][1];
+    const xj = ring[j][0], yj = ring[j][1];
+    const intersect = ((yi > y) !== (yj > y)) &&
+      (x < ((xj - xi) * (y - yi)) / ((yj - yi) || 1e-12) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function pointInPolygonCoords(pt, polygonCoords) {
+  if (!Array.isArray(polygonCoords) || polygonCoords.length === 0) return false;
+  if (!pointInRing(pt, polygonCoords[0])) return false;
+  for (let i = 1; i < polygonCoords.length; i++) {
+    if (pointInRing(pt, polygonCoords[i])) return false;
+  }
+  return true;
+}
+
+function pointInVillageGeometry(pt, geometry) {
+  if (!geometry || !pt) return false;
+  if (geometry.type === "Polygon") {
+    return pointInPolygonCoords(pt, geometry.coordinates);
+  }
+  if (geometry.type === "MultiPolygon") {
+    return geometry.coordinates.some(poly => pointInPolygonCoords(pt, poly));
+  }
+  return false;
+}
+
+function getBuildingRepresentativeLngLat(geometry) {
+  if (!geometry || !geometry.coordinates) return null;
+  const c = geometry.coordinates;
+
+  if (geometry.type === "Point") {
+    return Array.isArray(c) && c.length >= 2 ? [Number(c[0]), Number(c[1])] : null;
+  }
+  if (geometry.type === "LineString" || geometry.type === "MultiPoint") {
+    const mid = c[Math.floor(c.length / 2)] || c[0];
+    return Array.isArray(mid) && mid.length >= 2 ? [Number(mid[0]), Number(mid[1])] : null;
+  }
+  if (geometry.type === "Polygon") {
+    const ring = c[0];
+    if (!Array.isArray(ring) || ring.length === 0) return null;
+    let sumLng = 0, sumLat = 0, cnt = 0;
+    ring.forEach(pt => {
+      if (Array.isArray(pt) && pt.length >= 2) {
+        sumLng += Number(pt[0]);
+        sumLat += Number(pt[1]);
+        cnt += 1;
+      }
+    });
+    return cnt > 0 ? [sumLng / cnt, sumLat / cnt] : null;
+  }
+  if (geometry.type === "MultiPolygon") {
+    const firstPoly = c[0];
+    if (Array.isArray(firstPoly) && Array.isArray(firstPoly[0]) && firstPoly[0].length > 0) {
+      let sumLng = 0, sumLat = 0, cnt = 0;
+      firstPoly[0].forEach(pt => {
+        if (Array.isArray(pt) && pt.length >= 2) {
+          sumLng += Number(pt[0]);
+          sumLat += Number(pt[1]);
+          cnt += 1;
+        }
+      });
+      return cnt > 0 ? [sumLng / cnt, sumLat / cnt] : null;
+    }
+  }
+  return null;
+}
+
+function buildBangunanPopupHtml(props, matchedVillageName) {
+  const p = props || {};
+  const namaBgn = p.Nama || p.nama || p.NAMA || p.Name || p.NAME || p.REMARK || p.Keterangan || "Bangunan";
+  const jenisBgn = p.Jenis || p.jenis || p.Type || p.FCODE || "-";
+  return `
+    <div style="font-size: 12px; line-height: 1.5; min-width: 180px;">
+      <div style="font-weight: bold; font-size: 13px; color: #7c3aed; margin-bottom: 4px; border-bottom: 1px solid #cbd5e1; padding-bottom: 3px;">
+        🏠 Bangunan_East
+      </div>
+      <div><b>Nama/Ket:</b> ${namaBgn}</div>
+      <div><b>Jenis/Kode:</b> ${jenisBgn}</div>
+      <div><b>Desa (WADMKD):</b> ${matchedVillageName || "-"}</div>
+    </div>
+  `;
+}
+
+async function loadBangunanEastLayer() {
+  const targetMap = window.currentMap || (typeof map !== "undefined" ? map : null);
+  if (!targetMap) return;
+
+  const tbody = document.getElementById("bangunanRekapTableBody");
+
+  try {
+    const { json: bgnGeojson, url: bgnUrl } = await fetchFirstAvailableJson([
+      '/static/bangunan_leaflet.geojson',
+      '/static/Bangunan_East_leaflet.geojson',
+      '/static/Bangunan_East.geojson',
+      '/static/geojson/bangunan_leaflet.geojson'
+    ]);
+
+    if (!bgnGeojson || !Array.isArray(bgnGeojson.features)) {
+      console.warn("⚠️ File bangunan_leaflet.geojson tidak ditemukan.");
+      if (tbody) {
+        tbody.innerHTML = `<tr><td colspan="6" style="padding: 14px; text-align: center; color: #f87171;">File bangunan_leaflet.geojson tidak ditemukan di /static/.</td></tr>`;
+      }
+      return;
+    }
+
+    let desaGeojson = window._batasDesaGeojsonCache;
+    if (!desaGeojson) {
+      const desaRes = await fetchFirstAvailableJson([
+        '/static/Batas_desa_leaflet.geojson',
+        '/static/batas_desa_leaflet.geojson',
+        '/static/geojson/Batas_desa_leaflet.geojson'
+      ]);
+      desaGeojson = desaRes.json;
+    }
+
+    window._bangunanGeojsonCache = bgnGeojson;
+    window.groupBangunanEast.clearLayers();
+
+    const villageEntries = [];
+    if (desaGeojson && Array.isArray(desaGeojson.features)) {
+      desaGeojson.features.forEach((feat, idx) => {
+        const dp = feat.properties || {};
+        const namaDesa = String(dp.WADMKD || dp.NAMOBJ || `Desa #${idx + 1}`).trim();
+        const kecamatan = String(dp.WADMKC || "-").trim();
+        const kabupaten = String(dp.WADMKK || "-").trim();
+        villageEntries.push({
+          key: `${namaDesa}__${kecamatan}__${idx}`,
+          namaDesa,
+          kecamatan,
+          kabupaten,
+          geometry: feat.geometry,
+          count: 0
+        });
+      });
+    }
+
+    const matchedVillagePerFeature = new Map();
+    let luarDesaCount = 0;
+    const bgnFeatures = bgnGeojson.features;
+
+    bgnFeatures.forEach((feat, fIdx) => {
+      const pt = getBuildingRepresentativeLngLat(feat.geometry);
+      let matchedVillage = null;
+
+      if (pt && villageEntries.length > 0) {
+        for (let i = 0; i < villageEntries.length; i++) {
+          if (pointInVillageGeometry(pt, villageEntries[i].geometry)) {
+            matchedVillage = villageEntries[i];
+            matchedVillage.count += 1;
+            break;
+          }
+        }
+      }
+
+      if (!matchedVillage) {
+        luarDesaCount += 1;
+      }
+      matchedVillagePerFeature.set(fIdx, matchedVillage ? matchedVillage.namaDesa : "-");
+    });
+
+    let featCounter = 0;
+    const bgnLayer = L.geoJSON(bgnGeojson, {
+      pointToLayer: function (feature, latlng) {
+        return L.circleMarker(latlng, {
+          radius: 5,
+          fillColor: '#a855f7',
+          color: '#ffffff',
+          weight: 1.2,
+          opacity: 1,
+          fillOpacity: 0.85
+        });
+      },
+      style: function () {
+        return {
+          color: '#9333ea',
+          weight: 1.5,
+          opacity: 0.95,
+          fillColor: '#a855f7',
+          fillOpacity: 0.45
+        };
+      },
+      onEachFeature: function (feature, layer) {
+        const villageName = matchedVillagePerFeature.get(featCounter) || "-";
+        featCounter += 1;
+        layer.bindPopup(buildBangunanPopupHtml(feature.properties, villageName));
+      }
+    });
+
+    window.groupBangunanEast.addLayer(bgnLayer);
+    if (!targetMap.hasLayer(window.groupBangunanEast)) {
+      window.groupBangunanEast.addTo(targetMap);
+    }
+
+    const aggregatedByVillage = new Map();
+    villageEntries.forEach(v => {
+      const aggKey = `${v.namaDesa.toLowerCase()}|${v.kecamatan.toLowerCase()}`;
+      if (!aggregatedByVillage.has(aggKey)) {
+        aggregatedByVillage.set(aggKey, {
+          namaDesa: v.namaDesa,
+          kecamatan: v.kecamatan,
+          kabupaten: v.kabupaten,
+          jumlahBangunan: 0
+        });
+      }
+      aggregatedByVillage.get(aggKey).jumlahBangunan += v.count;
+    });
+
+    const sortedRows = Array.from(aggregatedByVillage.values()).sort((a, b) => {
+      if (b.jumlahBangunan !== a.jumlahBangunan) return b.jumlahBangunan - a.jumlahBangunan;
+      return a.namaDesa.localeCompare(b.namaDesa);
+    });
+
+    window._bangunanRekapCache = {
+      totalBangunan: bgnFeatures.length,
+      luarDesa: luarDesaCount,
+      rows: sortedRows
+    };
+
+    console.log(`🏠 Layer Bangunan_East termuat (${bgnUrl}): ${bgnFeatures.length} bangunan | Luar desa: ${luarDesaCount}`);
+    renderBangunanRekapTable();
+  } catch (err) {
+    console.warn("Gagal memuat bangunan_leaflet.geojson:", err);
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="6" style="padding: 14px; text-align: center; color: #f87171;">Error memuat bangunan: ${err.message}</td></tr>`;
+    }
+  }
+}
+
+window.renderBangunanRekapTable = function () {
+  const tbody = document.getElementById("bangunanRekapTableBody");
+  if (!tbody) return;
+
+  const cache = window._bangunanRekapCache || { totalBangunan: 0, luarDesa: 0, rows: [] };
+  const filterText = String(document.getElementById("bangunanFilterInput")?.value || "").trim().toLowerCase();
+  const showZero = Boolean(document.getElementById("bangunanShowZeroCheckbox")?.checked);
+
+  const activeVillages = cache.rows.filter(r => r.jumlahBangunan > 0);
+  const topVillage = activeVillages.length > 0 ? activeVillages[0] : null;
+
+  const elTotalBgn = document.getElementById("bgn-total-bangunan");
+  const elTotalDesa = document.getElementById("bgn-total-desa");
+  const elTopDesa = document.getElementById("bgn-top-desa");
+  const elLuarDesa = document.getElementById("bgn-luar-desa");
+
+  if (elTotalBgn) elTotalBgn.textContent = cache.totalBangunan.toLocaleString('id-ID');
+  if (elTotalDesa) elTotalDesa.textContent = activeVillages.length.toLocaleString('id-ID');
+  if (elTopDesa) {
+    elTopDesa.textContent = topVillage
+      ? `${topVillage.namaDesa} (${topVillage.jumlahBangunan.toLocaleString('id-ID')})`
+      : "-";
+  }
+  if (elLuarDesa) elLuarDesa.textContent = cache.luarDesa.toLocaleString('id-ID');
+
+  const filteredRows = cache.rows.filter(row => {
+    if (!showZero && row.jumlahBangunan <= 0) return false;
+    if (!filterText) return true;
+    return (
+      row.namaDesa.toLowerCase().includes(filterText) ||
+      row.kecamatan.toLowerCase().includes(filterText)
+    );
+  });
+
+  if (filteredRows.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" style="padding: 14px; text-align: center; color: #94a3b8;">Tidak ada data desa yang cocok (centang "Tampilkan desa dengan 0 bangunan" jika ingin melihat semua desa).</td></tr>`;
+    return;
+  }
+
+  let html = "";
+  filteredRows.forEach((row, idx) => {
+    const pct = cache.totalBangunan > 0
+      ? ((row.jumlahBangunan / cache.totalBangunan) * 100).toFixed(2) + "%"
+      : "0.00%";
+    const bg = idx % 2 === 0 ? "#1e293b" : "#172033";
+    const safeDesaParam = encodeURIComponent(row.namaDesa);
+
+    html += `
+      <tr style="background: ${bg}; color: #f8fafc;">
+        <td style="padding: 7px 6px; border: 1px solid #334155; text-align: center;">${idx + 1}</td>
+        <td style="padding: 7px 8px; border: 1px solid #334155; font-weight: bold;">${row.namaDesa}</td>
+        <td style="padding: 7px 8px; border: 1px solid #334155; color: #cbd5e1;">${row.kecamatan}</td>
+        <td style="padding: 7px 8px; border: 1px solid #334155; text-align: right; font-weight: bold; color: #4ade80;">${row.jumlahBangunan.toLocaleString('id-ID')}</td>
+        <td style="padding: 7px 8px; border: 1px solid #334155; text-align: right;">${pct}</td>
+        <td style="padding: 7px 6px; border: 1px solid #334155; text-align: center;">
+          <button type="button" onclick="zoomKeDesaDariRekap('${safeDesaParam}')" style="background: #0284c7; color: #fff; border: none; padding: 3px 8px; border-radius: 4px; cursor: pointer; font-size: 11px; font-weight: bold;">🔍</button>
+        </td>
+      </tr>
+    `;
+  });
+
+  tbody.innerHTML = html;
+};
+
+window.zoomKeDesaDariRekap = function (encodedNamaDesa) {
+  const namaDesa = decodeURIComponent(encodedNamaDesa || "");
+  toggleBangunanRekapModal();
+  if (namaDesa && typeof window.searchVillageBoundary === "function") {
+    setTimeout(() => window.searchVillageBoundary(namaDesa), 150);
+  }
+};
+
+window.exportBangunanRekapCsv = function () {
+  const rows = window._bangunanRekapCache?.rows || [];
+  if (rows.length === 0) return alert("Belum ada data rekap bangunan untuk di-export.");
+
+  let csv = "No,Nama_Desa,Kecamatan,Kabupaten,Jumlah_Bangunan\n";
+  rows.forEach((r, idx) => {
+    csv += `${idx + 1},"${r.namaDesa}","${r.kecamatan}","${r.kabupaten}",${r.jumlahBangunan}\n`;
+  });
+
+  const blob = new Blob(["\ufeff" + csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `Rekap_Bangunan_Per_Desa_${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+};
+
+window.toggleBangunanRekapModal = function () {
+  const modal = document.getElementById("bangunan-rekap-modal");
+  if (!modal) return;
+  const isHidden = window.getComputedStyle(modal).display === "none";
+  if (isHidden) {
+    modal.style.display = "flex";
+    if (!window._bangunanGeojsonCache) {
+      loadBangunanEastLayer();
+    } else {
+      renderBangunanRekapTable();
+    }
+  } else {
+    modal.style.display = "none";
+  }
 };
 
 document.addEventListener("DOMContentLoaded", function () {
-    setTimeout(loadBatasDesaLayer, 300);
+  setTimeout(async () => {
+    await loadBatasDesaLayer();
+    await loadBangunanEastLayer();
+  }, 450);
 
-    // Hubungkan otomatis ke #searchBox jika keyword cocok dengan nama desa
-    const searchBoxEl = document.getElementById("searchBox");
-    if (searchBoxEl) {
-        searchBoxEl.addEventListener("keydown", function (e) {
-            if (e.key === "Enter") {
-                const val = searchBoxEl.value.trim();
-                if (val && typeof window.searchVillageBoundary === "function") {
-                    // Beri jeda singkat agar pencarian stasiun/objek utama jalan dulu jika ada
-                    setTimeout(() => {
-                        const popupOpen = document.querySelector(".leaflet-popup");
-                        if (!popupOpen) {
-                            window.searchVillageBoundary(val);
-                        }
-                    }, 120);
-                }
+  const searchBoxEl = document.getElementById("searchBox");
+  if (searchBoxEl) {
+    searchBoxEl.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") {
+        const val = searchBoxEl.value.trim();
+        if (val && typeof window.searchVillageBoundary === "function") {
+          setTimeout(() => {
+            const popupOpen = document.querySelector(".leaflet-popup");
+            if (!popupOpen) {
+              window.searchVillageBoundary(val);
             }
-        }, true);
-    }
+          }, 120);
+        }
+      }
+    }, true);
+  }
 });
