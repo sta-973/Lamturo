@@ -1493,6 +1493,10 @@
       groupPPVEast = L.layerGroup();
       offsetLayerGroup = L.layerGroup().addTo(map);
 
+      // Layer Batas Desa (diinisialisasi di sini agar siap masuk ke L.control.layers)
+      window.groupBatasDesa = window.groupBatasDesa || L.layerGroup().addTo(map);
+      const groupBatasDesa = window.groupBatasDesa;
+
       L.control.layers(
         {
           "Google Satellite + Label": baseGoogleHybrid,
@@ -1516,7 +1520,8 @@
           "⛺ Labo Partes": groupLaboPartes,
           "📍 SP Partes": groupSpPartes,
           "🚒 PPV East": groupPPVEast,
-          "🎆 Offset & Kompen": offsetLayerGroup
+          "🎆 Offset & Kompen": offsetLayerGroup,
+          "🗺️ Batas Desa": groupBatasDesa
         },
         { position: "topright" }
       ).addTo(map);
@@ -1872,6 +1877,8 @@
               if (typeof window.navigateToTarget === 'function') {
                 window.navigateToTarget(foundLatLng.lat, foundLatLng.lng, foundName);
               }
+            } else if (typeof window.searchVillageBoundary === "function" && window.searchVillageBoundary(query)) {
+              // Berhasil ditemukan di layer Batas Desa (WADMKD / NAMOBJ)
             } else {
               alert("⚠️ Objek atau Kode \"" + query + "\" tidak ditemukan!");
             }
