@@ -1376,7 +1376,7 @@ function buildBangunanPopupHtml(props, matchedVillageName) {
   const jenisBangunan = p["J.BANGUNAN"] || p.Jenis || p.jenis || "-";
   const blokVal = p.BLOK || p.Blok || p.blok || "-";
   const lintasanVal = p.LINTASAN || p.Lintasan || p.lintasan || "-";
-  const slVal = p.SL || p.Sl || p.sl || "-";
+  const spVal = p.SP || p.Sp || p.sp || "-";
 
   const desaVal = matchedVillageName && matchedVillageName !== "-" && matchedVillageName !== "Luar Batas Desa"
       ? matchedVillageName
@@ -1398,7 +1398,7 @@ function buildBangunanPopupHtml(props, matchedVillageName) {
           <div><b>J.Bangunan:</b> ${jenisBangunan}</div>
           <div><b>Blok:</b> ${blokVal}</div>
           <div><b>Lintasan:</b> ${lintasanVal}</div>
-          <div><b>SL:</b> ${slVal}</div>
+          <div><b>SP:</b> ${spVal}</div>
           <div><b>Desa:</b> ${desaVal}</div>
           <div><b>Kecamatan:</b> ${kecamatanVal}</div>
           <div><b>Kabupaten:</b> ${kabupatenVal}</div>
