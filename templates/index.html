@@ -1465,536 +1465,541 @@
     }
 
     // ==========================================
-    // 9. EVENT DOMContentLoaded UTAMA
-    // ==========================================
-    document.addEventListener("DOMContentLoaded", function() {
-      map = L.map("map", { preferCanvas: true, zoomControl: false, tap: true, touchZoom: true }).setView([-7.1, 112.2], 13);
-      window.currentMap = map;
-      L.control.zoom({ position: "topleft" }).addTo(map);
+// 9. EVENT DOMContentLoaded UTAMA
+// ==========================================
+document.addEventListener("DOMContentLoaded", function() {
+  map = L.map("map", { preferCanvas: true, zoomControl: false, tap: true, touchZoom: true }).setView([-7.1, 112.2], 13);
+  window.currentMap = map;
+  L.control.zoom({ position: "topleft" }).addTo(map);
 
-      baseOSM = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 });
-      baseEsriSat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19 });
-      baseGoogleSat = L.tileLayer("http://{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}", { maxZoom: 20, subdomains: ['mt0', 'mt1', 'mt2', 'mt3'] });
-      baseGoogleHybrid = L.tileLayer("http://{s}.google.com/vt/lyrs=s,h&x={x}&y={y}&z={z}", { maxZoom: 20, subdomains: ['mt0', 'mt1', 'mt2', 'mt3'] }).addTo(map);
+  baseOSM = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 });
+  baseEsriSat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19 });
+  baseGoogleSat = L.tileLayer("http://{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}", { maxZoom: 20, subdomains: ['mt0', 'mt1', 'mt2', 'mt3'] });
+  baseGoogleHybrid = L.tileLayer("http://{s}.google.com/vt/lyrs=s,h&x={x}&y={y}&z={z}", { maxZoom: 20, subdomains: ['mt0', 'mt1', 'mt2', 'mt3'] }).addTo(map);
 
-      groupSource = L.layerGroup().addTo(map);
-      groupReceiver = L.layerGroup().addTo(map);
-      groupPointLabels = L.layerGroup().addTo(map);
-      groupJalurPipa = L.layerGroup();
+  groupSource = L.layerGroup().addTo(map);
+  groupReceiver = L.layerGroup().addTo(map);
+  groupPointLabels = L.layerGroup().addTo(map);
+  groupJalurPipa = L.layerGroup();
 
-      groupBM = L.layerGroup().addTo(map);
-      groupLintasan = L.layerGroup().addTo(map);
-      groupKeterangan = L.layerGroup().addTo(map);
-      groupCamp = L.layerGroup().addTo(map);
-      groupHazard = L.layerGroup();
+  groupBM = L.layerGroup().addTo(map);
+  groupLintasan = L.layerGroup().addTo(map);
+  groupKeterangan = L.layerGroup().addTo(map);
+  groupCamp = L.layerGroup().addTo(map);
+  groupHazard = L.layerGroup();
 
-      groupPartes = L.layerGroup();
-      groupRepeater = L.layerGroup();
-      groupLaboPartes = L.layerGroup();
-      groupVibro = L.layerGroup();
-      groupSpPartes = L.layerGroup();
-      groupPPVEast = L.layerGroup();
-      offsetLayerGroup = L.layerGroup().addTo(map);
+  groupPartes = L.layerGroup();
+  groupRepeater = L.layerGroup();
+  groupLaboPartes = L.layerGroup();
+  groupVibro = L.layerGroup();
+  groupSpPartes = L.layerGroup();
+  groupPPVEast = L.layerGroup();
 
-      // Layer Batas Desa & Bangunan_East (diinisialisasi di sini agar siap masuk ke L.control.layers)
-      window.groupBatasDesa = window.groupBatasDesa || L.layerGroup().addTo(map);
-      const groupBatasDesa = window.groupBatasDesa;
+  window.offsetLayerGroup = window.offsetLayerGroup || L.layerGroup().addTo(map);
+  offsetLayerGroup = window.offsetLayerGroup;
 
-      window.groupBangunanEast = window.groupBangunanEast || L.layerGroup().addTo(map);
-      const groupBangunanEast = window.groupBangunanEast;
+  window.groupBatasDesa = window.groupBatasDesa || L.layerGroup().addTo(map);
+  const groupBatasDesa = window.groupBatasDesa;
 
-      L.control.layers(
-        {
-          "Google Satellite + Label": baseGoogleHybrid,
-          "Google Satellite": baseGoogleSat,
-          "Esri Satellite": baseEsriSat,
-          "Peta Jalan (OSM)": baseOSM
-        },
-        {
-          "Source (S)": groupSource,
-          "Receiver (R)": groupReceiver,
-          "Label Poin": groupPointLabels,
-          "Jalur Pipa": groupJalurPipa,
-          "BM GPS": groupBM,
-          "Label Lintasan": groupLintasan,
-          "Partes Area 🟣": groupPartes,
-          "Keterangan": groupKeterangan,
-          "Camp Seismik": groupCamp,
-          "Hazard Area ⚠️": groupHazard,
-          "📡 Repeater": groupRepeater,
-          "🚜 Posisi Vibro": groupVibro,
-          "⛺ Labo Partes": groupLaboPartes,
-          "📍 SP Partes": groupSpPartes,
-          "🚒 PPV East": groupPPVEast,
-          "🎆 Offset & Kompen": offsetLayerGroup,
-          "🗺️ Batas Desa": groupBatasDesa,
-          "🏠 Bangunan_East": groupBangunanEast
-        },
-        { position: "topright" }
-      ).addTo(map);
+  window.groupBangunanEast = window.groupBangunanEast || L.layerGroup().addTo(map);
+  const groupBangunanEast = window.groupBangunanEast;
 
-      map.pm.addControls({
-        position: 'topleft',
-        drawMarker: true,
-        drawPolyline: true,
-        drawPolygon: true,
-        editMode: true,
-        removalMode: true
-      });
+  window.groupBorCentral = window.groupBorCentral || L.layerGroup().addTo(map);
+  const groupBorCentral = window.groupBorCentral;
 
-      map.on("zoomend moveend", updatePointLabels);
-      map.on("baselayerchange", function(e) {
-        if (e.name && (e.name.toLowerCase().includes("satel") || e.name.toLowerCase().includes("satellite"))) {
-          currentMapTheme = "dark";
+  window.layerControl = L.control.layers(
+    {
+      "Google Satellite + Label": baseGoogleHybrid,
+      "Google Satellite": baseGoogleSat,
+      "Esri Satellite": baseEsriSat,
+      "Peta Jalan (OSM)": baseOSM
+    },
+    {
+      "Source (S)": groupSource,
+      "Receiver (R)": groupReceiver,
+      "Label Poin": groupPointLabels,
+      "Jalur Pipa": groupJalurPipa,
+      "BM GPS": groupBM,
+      "Label Lintasan": groupLintasan,
+      "Partes Area 🟣": groupPartes,
+      "Keterangan": groupKeterangan,
+      "Camp Seismik": groupCamp,
+      "Hazard Area ⚠️": groupHazard,
+      "📡 Repeater": groupRepeater,
+      "🚜 Posisi Vibro": groupVibro,
+      "⛺ Labo Partes": groupLaboPartes,
+      "📍 SP Partes": groupSpPartes,
+      "🚒 PPV East": groupPPVEast,
+      "🛠️ Bor East": offsetLayerGroup,
+      "🛠️ Bor Central": groupBorCentral,
+      "🗺️ Batas Desa": groupBatasDesa,
+      "🏠 Bangunan_East": groupBangunanEast
+    },
+    { position: "topright" }
+  ).addTo(map);
+
+  map.pm.addControls({
+    position: 'topleft',
+    drawMarker: true,
+    drawPolyline: true,
+    drawPolygon: true,
+    editMode: true,
+    removalMode: true
+  });
+
+  map.on("zoomend moveend", updatePointLabels);
+  map.on("baselayerchange", function(e) {
+    if (e.name && (e.name.toLowerCase().includes("satel") || e.name.toLowerCase().includes("satellite"))) {
+      currentMapTheme = "dark";
+    } else {
+      currentMapTheme = "light";
+    }
+    updatePointLabels();
+  });
+
+  initAppData();
+
+  let userMarker = null;
+  const btnCurrent = document.getElementById("btn-current");
+  if (btnCurrent) {
+    btnCurrent.onclick = () => {
+      if (!navigator.geolocation) return alert("Geolocation tidak tersedia");
+      navigator.geolocation.getCurrentPosition(pos => {
+        const { latitude, longitude } = pos.coords;
+        if (!userMarker) {
+          userMarker = L.marker([latitude, longitude], {
+            icon: L.icon({
+              iconUrl: "https://cdn-icons-png.flaticon.com/512/684/684908.png",
+              iconSize: [32, 32]
+            })
+          }).addTo(map).bindPopup("📍 Posisi Saat Ini").openPopup();
         } else {
-          currentMapTheme = "light";
+          userMarker.setLatLng([latitude, longitude]);
         }
-        updatePointLabels();
+        map.panTo([latitude, longitude]);
       });
+    };
+  }
 
-      initAppData();
+  document.getElementById("btn-close-nav-panel")?.addEventListener("click", () => {
+    document.getElementById("navMenuPanel").style.display = "none";
+  });
 
-      let userMarker = null;
-      const btnCurrent = document.getElementById("btn-current");
-      if (btnCurrent) {
-        btnCurrent.onclick = () => {
-          if (!navigator.geolocation) return alert("Geolocation tidak tersedia");
-          navigator.geolocation.getCurrentPosition(pos => {
-            const { latitude, longitude } = pos.coords;
-            if (!userMarker) {
-              userMarker = L.marker([latitude, longitude], {
-                icon: L.icon({
-                  iconUrl: "https://cdn-icons-png.flaticon.com/512/684/684908.png",
-                  iconSize: [32, 32]
-                })
-              }).addTo(map).bindPopup("📍 Posisi Saat Ini").openPopup();
-            } else {
-              userMarker.setLatLng([latitude, longitude]);
-            }
-            map.panTo([latitude, longitude]);
-          });
-        };
+  document.getElementById("btn-clear-nav")?.addEventListener("click", () => {
+    window.clearAllNavigation();
+    alert("🧹 Garis navigasi dibersihkan.");
+  });
+
+  document.getElementById("btn-start-nav")?.addEventListener("click", () => {
+    const searchBoxVal = document.getElementById("searchBox").value.trim().toLowerCase();
+    if (!searchBoxVal) {
+      alert("⚠️ Ketikkan dulu ID Stasiun di pencarian atas!");
+      return;
+    }
+
+    const foundFeature = allFeatures.find(f => {
+      const p = f.properties || {};
+      return String(p.ID || "").trim().toLowerCase() === searchBoxVal ||
+             String(p.kode || "").trim().toLowerCase() === searchBoxVal;
+    });
+
+    if (foundFeature && foundFeature.geometry && foundFeature.geometry.coordinates) {
+      window.navigateToTarget(
+        foundFeature.geometry.coordinates[1],
+        foundFeature.geometry.coordinates[0],
+        getPointName(foundFeature.properties)
+      );
+    } else {
+      alert("⚠️ ID Stasiun tidak ditemukan!");
+    }
+  });
+
+  document.getElementById("btn-pick-map-nav")?.addEventListener("click", () => {
+    window.clearAllNavigation();
+    isPickingPointsOnMap = true;
+    alert("👇 Silakan KLIK DUA TITIK di Peta.");
+  });
+
+  map.on("click", function(e) {
+    if (!isPickingPointsOnMap) return;
+    pickedPoints.push(e.latlng);
+    const marker = L.marker(e.latlng)
+      .addTo(map)
+      .bindPopup(`Titik ${pickedPoints.length}`)
+      .openPopup();
+    customNavMarkers.push(marker);
+
+    if (pickedPoints.length === 2) {
+      isPickingPointsOnMap = false;
+      window.drawNavigationRoute(
+        pickedPoints[0].lat,
+        pickedPoints[0].lng,
+        pickedPoints[1].lat,
+        pickedPoints[1].lng,
+        document.getElementById("navModeSelect").value,
+        "Manual"
+      );
+    }
+  });
+
+  const dashboardPage = document.getElementById("dashboard-page");
+  const uploadPage = document.getElementById("upload-page");
+
+  document.getElementById("btn-open-dashboard")?.addEventListener("click", () => {
+    dashboardPage.style.display = "flex";
+    renderChartsAndStats(document.getElementById("dashboardSelectBlock").value);
+    renderCrewSummaryTable(document.getElementById("dashboardSelectBlock").value, currentDashboardTab);
+  });
+
+  document.getElementById("btn-close-dashboard")?.addEventListener("click", () => {
+    dashboardPage.style.display = "none";
+  });
+
+  document.getElementById("btn-open-upload")?.addEventListener("click", () => {
+    if (prompt("🔒 Masukkan Password Administrator:") === "admin123") {
+      uploadPage.style.display = "flex";
+    } else {
+      alert("Akses Ditolak!");
+    }
+  });
+
+  document.getElementById("btn-close-upload")?.addEventListener("click", () => {
+    uploadPage.style.display = "none";
+  });
+
+  document.getElementById("mainSelectBlock")?.addEventListener("change", (e) => {
+    renderBlockOnMap(e.target.value);
+  });
+
+  document.getElementById("dashboardSelectBlock")?.addEventListener("change", (e) => {
+    renderChartsAndStats(e.target.value);
+    renderCrewSummaryTable(e.target.value, currentDashboardTab);
+  });
+
+  const btnToggleExport = document.getElementById("btn-toggle-export");
+  const exportMenuPopup = document.getElementById("exportMenuPopup");
+  if (btnToggleExport && exportMenuPopup) {
+    btnToggleExport.addEventListener("click", (e) => {
+      e.stopPropagation();
+      exportMenuPopup.style.display = (exportMenuPopup.style.display === "flex") ? "none" : "flex";
+    });
+
+    document.addEventListener("click", (e) => {
+      if (exportMenuPopup && !exportMenuPopup.contains(e.target) && e.target !== btnToggleExport) {
+        exportMenuPopup.style.display = "none";
       }
+    });
+  }
 
-      document.getElementById("btn-close-nav-panel")?.addEventListener("click", () => {
-        document.getElementById("navMenuPanel").style.display = "none";
-      });
+  document.getElementById("btnExecuteUploadFile")?.addEventListener("click", async () => {
+    const fileInput = document.getElementById("fileReportInput");
+    const targetBlock = document.getElementById("uploadTargetBlock").value;
 
-      document.getElementById("btn-clear-nav")?.addEventListener("click", () => {
-        window.clearAllNavigation();
-        alert("🧹 Garis navigasi dibersihkan.");
-      });
+    if (!fileInput || fileInput.files.length === 0) {
+      alert("Pilih file terlebih dahulu!");
+      return;
+    }
 
-      document.getElementById("btn-start-nav")?.addEventListener("click", () => {
-        const searchBoxVal = document.getElementById("searchBox").value.trim().toLowerCase();
-        if (!searchBoxVal) {
-          alert("⚠️ Ketikkan dulu ID Stasiun di pencarian atas!");
-          return;
-        }
+    const btn = document.getElementById("btnExecuteUploadFile");
+    const originalText = btn.innerText;
+    btn.innerText = "⏳ Memproses...";
+    btn.disabled = true;
 
-        const foundFeature = allFeatures.find(f => {
-          const p = f.properties || {};
-          return String(p.ID || "").trim().toLowerCase() === searchBoxVal ||
-                 String(p.kode || "").trim().toLowerCase() === searchBoxVal;
-        });
+    const reader = new FileReader();
+    reader.readAsText(fileInput.files[0]);
 
-        if (foundFeature && foundFeature.geometry && foundFeature.geometry.coordinates) {
-          window.navigateToTarget(
-            foundFeature.geometry.coordinates[1],
-            foundFeature.geometry.coordinates[0],
-            getPointName(foundFeature.properties)
-          );
-        } else {
-          alert("⚠️ ID Stasiun tidak ditemukan!");
-        }
-      });
+    reader.onload = async function(e) {
+      try {
+        const lines = e.target.result.split(/\r\n|\n/);
+        const cloudBatch = [];
 
-      document.getElementById("btn-pick-map-nav")?.addEventListener("click", () => {
-        window.clearAllNavigation();
-        isPickingPointsOnMap = true;
-        alert("👇 Silakan KLIK DUA TITIK di Peta.");
-      });
-
-      map.on("click", function(e) {
-        if (!isPickingPointsOnMap) return;
-        pickedPoints.push(e.latlng);
-        const marker = L.marker(e.latlng)
-          .addTo(map)
-          .bindPopup(`Titik ${pickedPoints.length}`)
-          .openPopup();
-        customNavMarkers.push(marker);
-
-        if (pickedPoints.length === 2) {
-          isPickingPointsOnMap = false;
-          window.drawNavigationRoute(
-            pickedPoints[0].lat,
-            pickedPoints[0].lng,
-            pickedPoints[1].lat,
-            pickedPoints[1].lng,
-            document.getElementById("navModeSelect").value,
-            "Manual"
-          );
-        }
-      });
-
-      const dashboardPage = document.getElementById("dashboard-page");
-      const uploadPage = document.getElementById("upload-page");
-
-      document.getElementById("btn-open-dashboard")?.addEventListener("click", () => {
-        dashboardPage.style.display = "flex";
-        renderChartsAndStats(document.getElementById("dashboardSelectBlock").value);
-        renderCrewSummaryTable(document.getElementById("dashboardSelectBlock").value, currentDashboardTab);
-      });
-
-      document.getElementById("btn-close-dashboard")?.addEventListener("click", () => {
-        dashboardPage.style.display = "none";
-      });
-
-      document.getElementById("btn-open-upload")?.addEventListener("click", () => {
-        if (prompt("🔒 Masukkan Password Administrator:") === "admin123") {
-          uploadPage.style.display = "flex";
-        } else {
-          alert("Akses Ditolak!");
-        }
-      });
-
-      document.getElementById("btn-close-upload")?.addEventListener("click", () => {
-        uploadPage.style.display = "none";
-      });
-
-      document.getElementById("mainSelectBlock")?.addEventListener("change", (e) => {
-        renderBlockOnMap(e.target.value);
-      });
-
-      document.getElementById("dashboardSelectBlock")?.addEventListener("change", (e) => {
-        renderChartsAndStats(e.target.value);
-        renderCrewSummaryTable(e.target.value, currentDashboardTab);
-      });
-
-      const btnToggleExport = document.getElementById("btn-toggle-export");
-      const exportMenuPopup = document.getElementById("exportMenuPopup");
-      if (btnToggleExport && exportMenuPopup) {
-        btnToggleExport.addEventListener("click", (e) => {
-          e.stopPropagation();
-          exportMenuPopup.style.display = (exportMenuPopup.style.display === "flex") ? "none" : "flex";
-        });
-
-        document.addEventListener("click", (e) => {
-          if (exportMenuPopup && !exportMenuPopup.contains(e.target) && e.target !== btnToggleExport) {
-            exportMenuPopup.style.display = "none";
+        lines.forEach((lineStr) => {
+          const cleanLine = lineStr.trim();
+          if (!cleanLine || cleanLine.startsWith("#") ||
+              cleanLine.toLowerCase().startsWith("tanggal") ||
+              cleanLine.toLowerCase().startsWith("no")) {
+            return;
           }
-        });
-      }
 
-      document.getElementById("btnExecuteUploadFile")?.addEventListener("click", async () => {
-        const fileInput = document.getElementById("fileReportInput");
-        const targetBlock = document.getElementById("uploadTargetBlock").value;
+          const parts = cleanLine.split(/,|\t|;/).map(item => item.replace(/^"|"$/g, '').trim());
+          if (parts.length < 6) return;
 
-        if (!fileInput || fileInput.files.length === 0) {
-          alert("Pilih file terlebih dahulu!");
-          return;
-        }
+          const [tgl, kru, targetLine, trAwalStr, trAkhirStr, statusCode] = parts;
+          const trAwal = parseFloat(trAwalStr);
+          const trAkhir = parseFloat(trAkhirStr);
+          if (isNaN(trAwal) || isNaN(trAkhir)) return;
 
-        const btn = document.getElementById("btnExecuteUploadFile");
-        const originalText = btn.innerText;
-        btn.innerText = "⏳ Memproses...";
-        btn.disabled = true;
+          const flags = parseStatusFlags(statusCode);
+          const blocksToSearch = targetBlock === "ALL"
+            ? ["East_Block", "Central_Block", "West_Block"]
+            : [targetBlock];
 
-        const reader = new FileReader();
-        reader.readAsText(fileInput.files[0]);
+          blocksToSearch.forEach(b => {
+            const blockData = rawData[b];
+            if (blockData && Array.isArray(blockData.features)) {
+              blockData.features.forEach(f => {
+                const p = f.properties || {};
+                const geoLine = getFeatureLine(p);
+                const geoTr = getFeatureTr(p);
+                const lineMatch = normalizeLine(geoLine) === normalizeLine(targetLine);
 
-        reader.onload = async function(e) {
-          try {
-            const lines = e.target.result.split(/\r\n|\n/);
-            const cloudBatch = [];
+                if (lineMatch && !isNaN(geoTr) &&
+                    geoTr >= Math.min(trAwal, trAkhir) &&
+                    geoTr <= Math.max(trAwal, trAkhir)) {
+                  p.Tanggal = tgl;
+                  p.Kru = kru;
+                  Object.assign(p, flags);
 
-            lines.forEach((lineStr) => {
-              const cleanLine = lineStr.trim();
-              if (!cleanLine || cleanLine.startsWith("#") ||
-                  cleanLine.toLowerCase().startsWith("tanggal") ||
-                  cleanLine.toLowerCase().startsWith("no")) {
-                return;
-              }
-
-              const parts = cleanLine.split(/,|\t|;/).map(item => item.replace(/^"|"$/g, '').trim());
-              if (parts.length < 6) return;
-
-              const [tgl, kru, targetLine, trAwalStr, trAkhirStr, statusCode] = parts;
-              const trAwal = parseFloat(trAwalStr);
-              const trAkhir = parseFloat(trAkhirStr);
-              if (isNaN(trAwal) || isNaN(trAkhir)) return;
-
-              const flags = parseStatusFlags(statusCode);
-              const blocksToSearch = targetBlock === "ALL"
-                ? ["East_Block", "Central_Block", "West_Block"]
-                : [targetBlock];
-
-              blocksToSearch.forEach(b => {
-                const blockData = rawData[b];
-                if (blockData && Array.isArray(blockData.features)) {
-                  blockData.features.forEach(f => {
-                    const p = f.properties || {};
-                    const geoLine = getFeatureLine(p);
-                    const geoTr = getFeatureTr(p);
-                    const lineMatch = normalizeLine(geoLine) === normalizeLine(targetLine);
-
-                    if (lineMatch && !isNaN(geoTr) &&
-                        geoTr >= Math.min(trAwal, trAkhir) &&
-                        geoTr <= Math.max(trAwal, trAkhir)) {
-                      p.Tanggal = tgl;
-                      p.Kru = kru;
-                      Object.assign(p, flags);
-
-                      cloudBatch.push({
-                        block: b,
-                        line: String(geoLine),
-                        tr: geoTr,
-                        tanggal: tgl,
-                        kru: kru,
-                        topo: flags.topo,
-                        rintis: flags.rintis,
-                        bridging: flags.bridging,
-                        drilling: flags.drilling,
-                        recording: flags.recording
-                      });
-                    }
+                  cloudBatch.push({
+                    block: b,
+                    line: String(geoLine),
+                    tr: geoTr,
+                    tanggal: tgl,
+                    kru: kru,
+                    topo: flags.topo,
+                    rintis: flags.rintis,
+                    bridging: flags.bridging,
+                    drilling: flags.drilling,
+                    recording: flags.recording
                   });
                 }
               });
-            });
-
-            if (cloudBatch.length === 0) {
-              alert("⚠️ Tidak ada data titik yang cocok antara file CSV dan Line/TR di peta!");
-              return;
             }
+          });
+        });
 
-            let success = true;
-            for (let i = 0; i < cloudBatch.length; i += 500) {
-              const chunk = cloudBatch.slice(i, i + 500);
-              const { error } = await supabaseClient
-                .from("progress_seismik")
-                .upsert(chunk, { onConflict: 'block,line,tr,tanggal' });
-
-              if (error) {
-                alert("⚠️ Gagal simpan ke Supabase: " + error.message);
-                success = false;
-                break;
-              }
-            }
-
-            if (success) {
-              alert(`✅ Berhasil sync ${cloudBatch.length} titik ke Supabase!`);
-              uploadPage.style.display = "none";
-              fileInput.value = "";
-              await fetchCloudProgress();
-              applyCloudDataToGeoJSON();
-              renderBlockOnMap(document.getElementById("mainSelectBlock").value);
-            }
-          } catch (err) {
-            console.error("Detail Error Upload CSV:", err);
-            alert("⚠️ Terjadi kesalahan pembacaan CSV: " + err.message);
-          } finally {
-            btn.innerText = originalText;
-            btn.disabled = false;
-          }
-        };
-      });
-
-      document.getElementById("btnExecuteRangeInput")?.addEventListener("click", async () => {
-        const targetBlock = document.getElementById("adminRangeTargetBlock").value;
-        const rawInput = document.getElementById("adminRangeInputString").value.trim();
-        const parts = rawInput.split("-");
-        if (parts.length < 6) {
-          alert("Format salah! Gunakan: TANGGAL-KRU-LINE-TRAWAL-TRAKHIR-STATUS");
+        if (cloudBatch.length === 0) {
+          alert("⚠️ Tidak ada data titik yang cocok antara file CSV dan Line/TR di peta!");
           return;
         }
 
-        const [tgl, kru, targetLine, trAwal, trAkhir, statusCode] = [
-          parts[0].trim(),
-          parts[1].trim(),
-          parts[2].trim(),
-          parseFloat(parts[3]),
-          parseFloat(parts[4]),
-          parts[5].trim()
-        ];
-        const flags = parseStatusFlags(statusCode);
-        const cloudBatch = [];
-        const blockData = rawData[targetBlock];
+        let success = true;
+        for (let i = 0; i < cloudBatch.length; i += 500) {
+          const chunk = cloudBatch.slice(i, i + 500);
+          const { error } = await supabaseClient
+            .from("progress_seismik")
+            .upsert(chunk, { onConflict: 'block,line,tr,tanggal' });
 
-        if (blockData && Array.isArray(blockData.features)) {
-          blockData.features.forEach(f => {
-            const p = f.properties || {};
-            const geoLine = getFeatureLine(p);
-            const geoTr = getFeatureTr(p);
-
-            if (geoLine === normalizeLine(targetLine) && !isNaN(geoTr) &&
-                geoTr >= Math.min(trAwal, trAkhir) &&
-                geoTr <= Math.max(trAwal, trAkhir)) {
-              p.Tanggal = tgl;
-              p.Kru = kru;
-              Object.assign(p, flags);
-              cloudBatch.push({
-                block: targetBlock,
-                line: String(geoLine),
-                tr: geoTr,
-                tanggal: tgl,
-                kru,
-                ...flags
-              });
-            }
-          });
+          if (error) {
+            alert("⚠️ Gagal simpan ke Supabase: " + error.message);
+            success = false;
+            break;
+          }
         }
 
-        if (cloudBatch.length > 0 && await saveProgressToCloud(cloudBatch)) {
-          alert(`✅ Update massal harian sukses (${cloudBatch.length} titik diperbarui)!`);
-          document.getElementById("adminRangeInputString").value = "";
+        if (success) {
+          alert(`✅ Berhasil sync ${cloudBatch.length} titik ke Supabase!`);
           uploadPage.style.display = "none";
+          fileInput.value = "";
           await fetchCloudProgress();
           applyCloudDataToGeoJSON();
           renderBlockOnMap(document.getElementById("mainSelectBlock").value);
-        } else {
-          alert("⚠️ Tidak ada titik yang cocok dengan parameter range tersebut.");
+        }
+      } catch (err) {
+        console.error("Detail Error Upload CSV:", err);
+        alert("⚠️ Terjadi kesalahan pembacaan CSV: " + err.message);
+      } finally {
+        btn.innerText = originalText;
+        btn.disabled = false;
+      }
+    };
+  });
+
+  document.getElementById("btnExecuteRangeInput")?.addEventListener("click", async () => {
+    const targetBlock = document.getElementById("adminRangeTargetBlock").value;
+    const rawInput = document.getElementById("adminRangeInputString").value.trim();
+    const parts = rawInput.split("-");
+    if (parts.length < 6) {
+      alert("Format salah! Gunakan: TANGGAL-KRU-LINE-TRAWAL-TRAKHIR-STATUS");
+      return;
+    }
+
+    const [tgl, kru, targetLine, trAwal, trAkhir, statusCode] = [
+      parts[0].trim(),
+      parts[1].trim(),
+      parts[2].trim(),
+      parseFloat(parts[3]),
+      parseFloat(parts[4]),
+      parts[5].trim()
+    ];
+    const flags = parseStatusFlags(statusCode);
+    const cloudBatch = [];
+    const blockData = rawData[targetBlock];
+
+    if (blockData && Array.isArray(blockData.features)) {
+      blockData.features.forEach(f => {
+        const p = f.properties || {};
+        const geoLine = getFeatureLine(p);
+        const geoTr = getFeatureTr(p);
+
+        if (geoLine === normalizeLine(targetLine) && !isNaN(geoTr) &&
+            geoTr >= Math.min(trAwal, trAkhir) &&
+            geoTr <= Math.max(trAwal, trAkhir)) {
+          p.Tanggal = tgl;
+          p.Kru = kru;
+          Object.assign(p, flags);
+          cloudBatch.push({
+            block: targetBlock,
+            line: String(geoLine),
+            tr: geoTr,
+            tanggal: tgl,
+            kru,
+            ...flags
+          });
         }
       });
+    }
 
-      document.getElementById("btnExecuteAdminInput")?.addEventListener("click", async () => {
-        const targetBlock = document.getElementById("adminTargetBlock").value;
-        const rawInput = document.getElementById("adminInputString").value.trim();
-        const parts = rawInput.split("-");
-        if (parts.length < 5) {
-          alert("Format salah!");
-          return;
+    if (cloudBatch.length > 0 && await saveProgressToCloud(cloudBatch)) {
+      alert(`✅ Update massal harian sukses (${cloudBatch.length} titik diperbarui)!`);
+      document.getElementById("adminRangeInputString").value = "";
+      uploadPage.style.display = "none";
+      await fetchCloudProgress();
+      applyCloudDataToGeoJSON();
+      renderBlockOnMap(document.getElementById("mainSelectBlock").value);
+    } else {
+      alert("⚠️ Tidak ada titik yang cocok dengan parameter range tersebut.");
+    }
+  });
+
+  document.getElementById("btnExecuteAdminInput")?.addEventListener("click", async () => {
+    const targetBlock = document.getElementById("adminTargetBlock").value;
+    const rawInput = document.getElementById("adminInputString").value.trim();
+    const parts = rawInput.split("-");
+    if (parts.length < 5) {
+      alert("Format salah!");
+      return;
+    }
+
+    const [tgl, kru, targetLine, targetId, statusCode] = [
+      parts[0].trim(),
+      parts[1].trim(),
+      parts[2].trim(),
+      parts[3].trim(),
+      parts[4].trim()
+    ];
+    const flags = parseStatusFlags(statusCode);
+    let targetFeature = null;
+    const blockData = rawData[targetBlock];
+
+    if (blockData && Array.isArray(blockData.features)) {
+      blockData.features.forEach(f => {
+        const p = f.properties || {};
+        const geoLine = getFeatureLine(p);
+        const currentId = String(p.ID || p.id || p.kode || p.KODE || p.Name || p.NAME || "").trim();
+        if (geoLine === normalizeLine(targetLine) && currentId === targetId) {
+          targetFeature = f;
         }
+      });
+    }
 
-        const [tgl, kru, targetLine, targetId, statusCode] = [
-          parts[0].trim(),
-          parts[1].trim(),
-          parts[2].trim(),
-          parts[3].trim(),
-          parts[4].trim()
-        ];
-        const flags = parseStatusFlags(statusCode);
-        let targetFeature = null;
-        const blockData = rawData[targetBlock];
+    if (targetFeature) {
+      const p = targetFeature.properties;
+      p.Tanggal = tgl;
+      p.Kru = kru;
+      Object.assign(p, flags);
 
-        if (blockData && Array.isArray(blockData.features)) {
-          blockData.features.forEach(f => {
+      const rowData = {
+        block: targetBlock,
+        line: String(getFeatureLine(p)),
+        tr: getFeatureTr(p),
+        tanggal: tgl,
+        kru,
+        ...flags
+      };
+
+      if (parts.length >= 9) {
+        p.NewX = parseFloat(parts[5]);
+        p.NewY = parseFloat(parts[6]);
+        p.NewZ = parseFloat(parts[7]);
+        p.NEWID = parts[8].trim();
+        Object.assign(rowData, {
+          new_x: p.NewX,
+          new_y: p.NewY,
+          new_z: p.NewZ,
+          new_id: p.NEWID
+        });
+      }
+
+      if (await saveProgressToCloud([rowData])) {
+        alert("✅ Rekam satuan harian sukses!");
+        document.getElementById("adminInputString").value = "";
+        uploadPage.style.display = "none";
+        await fetchCloudProgress();
+        applyCloudDataToGeoJSON();
+        renderBlockOnMap(document.getElementById("mainSelectBlock").value);
+      }
+    } else {
+      alert("⚠️ ID atau Kode Stasiun tidak ditemukan pada Line tersebut.");
+    }
+  });
+
+  const searchInput = document.getElementById("searchBox");
+  if (searchInput) {
+    searchInput.addEventListener("keypress", function(e) {
+      if (e.key === "Enter") {
+        const query = searchInput.value.trim().toLowerCase();
+        if (!query) return;
+
+        let foundLatLng = null;
+        let foundLayer = null;
+        let foundName = "";
+
+        const currentBlock = document.getElementById("mainSelectBlock")?.value;
+        if (currentBlock && rawData[currentBlock] && Array.isArray(rawData[currentBlock].features)) {
+          rawData[currentBlock].features.forEach(f => {
+            if (foundLatLng) return;
             const p = f.properties || {};
-            const geoLine = getFeatureLine(p);
-            const currentId = String(p.ID || p.id || p.kode || p.KODE || p.Name || p.NAME || "").trim();
-            if (geoLine === normalizeLine(targetLine) && currentId === targetId) {
-              targetFeature = f;
+            const idText = String(p.ID || p.id || p.NAME || p.Name || "").trim().toLowerCase();
+            if (idText.includes(query) && f.geometry && f.geometry.coordinates) {
+              const coords = f.geometry.coordinates;
+              foundLatLng = L.latLng(coords[1], coords[0]);
+              foundName = p.ID || p.NAME || p.Name || "Titik Sismik";
             }
           });
         }
 
-        if (targetFeature) {
-          const p = targetFeature.properties;
-          p.Tanggal = tgl;
-          p.Kru = kru;
-          Object.assign(p, flags);
+        if (!foundLatLng) {
+          map.eachLayer(layer => {
+            if (foundLatLng) return;
+            if (layer.feature && layer.feature.properties) {
+              const p = layer.feature.properties;
+              const identifier = String(
+                p.kode || p.KODE || p.Name || p.NAME || p.Block || p.ID || p.id ||
+                p.nama || p.KODEE || p.Line || p.ATTR_1 || p.FID || ""
+              ).trim().toLowerCase();
 
-          const rowData = {
-            block: targetBlock,
-            line: String(getFeatureLine(p)),
-            tr: getFeatureTr(p),
-            tanggal: tgl,
-            kru,
-            ...flags
-          };
-
-          if (parts.length >= 9) {
-            p.NewX = parseFloat(parts[5]);
-            p.NewY = parseFloat(parts[6]);
-            p.NewZ = parseFloat(parts[7]);
-            p.NEWID = parts[8].trim();
-            Object.assign(rowData, {
-              new_x: p.NewX,
-              new_y: p.NewY,
-              new_z: p.NewZ,
-              new_id: p.NEWID
-            });
-          }
-
-          if (await saveProgressToCloud([rowData])) {
-            alert("✅ Rekam satuan harian sukses!");
-            document.getElementById("adminInputString").value = "";
-            uploadPage.style.display = "none";
-            await fetchCloudProgress();
-            applyCloudDataToGeoJSON();
-            renderBlockOnMap(document.getElementById("mainSelectBlock").value);
-          }
-        } else {
-          alert("⚠️ ID atau Kode Stasiun tidak ditemukan pada Line tersebut.");
-        }
-      });
-
-      const searchInput = document.getElementById("searchBox");
-      if (searchInput) {
-        searchInput.addEventListener("keypress", function(e) {
-          if (e.key === "Enter") {
-            const query = searchInput.value.trim().toLowerCase();
-            if (!query) return;
-
-            let foundLatLng = null;
-            let foundLayer = null;
-            let foundName = "";
-
-            const currentBlock = document.getElementById("mainSelectBlock")?.value;
-            if (currentBlock && rawData[currentBlock] && Array.isArray(rawData[currentBlock].features)) {
-              rawData[currentBlock].features.forEach(f => {
-                if (foundLatLng) return;
-                const p = f.properties || {};
-                const idText = String(p.ID || p.id || p.NAME || p.Name || "").trim().toLowerCase();
-                if (idText.includes(query) && f.geometry && f.geometry.coordinates) {
-                  const coords = f.geometry.coordinates;
-                  foundLatLng = L.latLng(coords[1], coords[0]);
-                  foundName = p.ID || p.NAME || p.Name || "Titik Sismik";
-                }
-              });
-            }
-
-            if (!foundLatLng) {
-              map.eachLayer(layer => {
-                if (foundLatLng) return;
-                if (layer.feature && layer.feature.properties) {
-                  const p = layer.feature.properties;
-                  const identifier = String(
-                    p.kode || p.KODE || p.Name || p.NAME || p.Block || p.ID || p.id ||
-                    p.nama || p.KODEE || p.Line || p.ATTR_1 || p.FID || ""
-                  ).trim().toLowerCase();
-
-                  if (identifier.includes(query)) {
-                    foundLayer = layer;
-                    if (layer.getLatLng) foundLatLng = layer.getLatLng();
-                    else if (layer.getBounds) foundLatLng = layer.getBounds().getCenter();
-                    foundName = p.kode || p.Name || p.NAME || p.ID || "Objek Ditemukan";
-                  }
-                }
-              });
-            }
-
-            if (foundLatLng) {
-              map.setView(foundLatLng, 18);
-              if (foundLayer && foundLayer.openPopup) foundLayer.openPopup();
-              if (typeof window.navigateToTarget === 'function') {
-                window.navigateToTarget(foundLatLng.lat, foundLatLng.lng, foundName);
+              if (identifier.includes(query)) {
+                foundLayer = layer;
+                if (layer.getLatLng) foundLatLng = layer.getLatLng();
+                else if (layer.getBounds) foundLatLng = layer.getBounds().getCenter();
+                foundName = p.kode || p.Name || p.NAME || p.ID || "Objek Ditemukan";
               }
-            } else if (typeof window.searchVillageBoundary === "function" && window.searchVillageBoundary(query)) {
-              // Ditemukan di layer Batas Desa (WADMKD / NAMOBJ)
-            } else {
-              alert("⚠️ Objek atau Kode \"" + query + "\" tidak ditemukan!");
             }
-            searchInput.blur();
-          }
-        });
-      }
+          });
+        }
 
-      map.on("mousemove", e => {
-        document.getElementById("coord-info").innerHTML =
-          'Lat: ' + e.latlng.lat.toFixed(5) + ' | Lng: ' + e.latlng.lng.toFixed(5);
-      });
+        if (foundLatLng) {
+          map.setView(foundLatLng, 18);
+          if (foundLayer && foundLayer.openPopup) foundLayer.openPopup();
+          if (typeof window.navigateToTarget === 'function') {
+            window.navigateToTarget(foundLatLng.lat, foundLatLng.lng, foundName);
+          }
+        } else if (typeof window.searchVillageBoundary === "function" && window.searchVillageBoundary(query)) {
+          // Ditemukan di layer Batas Desa (WADMKD / NAMOBJ)
+        } else {
+          alert("⚠️ Objek atau Kode \"" + query + "\" tidak ditemukan!");
+        }
+        searchInput.blur();
+      }
     });
+  }
+
+  map.on("mousemove", e => {
+    document.getElementById("coord-info").innerHTML =
+      'Lat: ' + e.latlng.lat.toFixed(5) + ' | Lng: ' + e.latlng.lng.toFixed(5);
+  });
+});
 
     // ==========================================
     // 10. FUNGSI DASHBOARD & EXPORT
