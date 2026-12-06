@@ -1,0 +1,16 @@
+{
+"type": "FeatureCollection",
+"name": "Central_Bor_leaflet",
+"crs": { "type": "name", "properties": { "name": "urn:ogc:def:crs:OGC:1.3:CRS84" } },
+"features": [
+{"type": "Feature", "properties": {"FID": 0, "id_teoritik": 2091280.5, "newx": 599475.2, "newy": 9195300.3, "newz": 0, "newid": 2091280.5, "Offset": "Normal", "Compen": "0"}, "geometry": {"type": "Point", "coordinates": [111.90113703374813, -7.279081828694331]}},
+{"type": "Feature", "properties": {"FID": 1, "id_teoritik": 2091284.5, "newx": 599525.2, "newy": 9195300.3, "newz": 0, "newid": 2091284.5, "Offset": "Normal", "Compen": "0"}, "geometry": {"type": "Point", "coordinates": [111.90158994110382, -7.279080927196972]}},
+{"type": "Feature", "properties": {"FID": 2, "id_teoritik": 2091288.5, "newx": 599575.2, "newy": 9195300.3, "newz": 0, "newid": 2091288.5, "Offset": "Normal", "Compen": "0"}, "geometry": {"type": "Point", "coordinates": [111.9020428484019, -7.279080025246786]}},
+{"type": "Feature", "properties": {"FID": 3, "id_teoritik": 2091300.5, "newx": 599725.2, "newy": 9195300.3, "newz": 0, "newid": 2091300.5, "Offset": "Normal", "Compen": "0"}, "geometry": {"type": "Point", "coordinates": [111.90340156995016, -7.279077316679275]}},
+{"type": "Feature", "properties": {"FID": 4, "id_teoritik": 2091304.5, "newx": 599775.2, "newy": 9195300.3, "newz": 0, "newid": 2091304.5, "Offset": "Normal", "Compen": "0"}, "geometry": {"type": "Point", "coordinates": [111.9038544770175, -7.279076412917783]}},
+{"type": "Feature", "properties": {"FID": 5, "id_teoritik": 2091308.5, "newx": 599825.2, "newy": 9195300.3, "newz": 0, "newid": 2091308.5, "Offset": "Normal", "Compen": "0"}, "geometry": {"type": "Point", "coordinates": [111.90430738402709, -7.279075508703469]}},
+{"type": "Feature", "properties": {"FID": 6, "id_teoritik": 2091312.5, "newx": 599875.2, "newy": 9195300.3, "newz": 0, "newid": 2091312.5, "Offset": "Normal", "Compen": "0"}, "geometry": {"type": "Point", "coordinates": [111.90476029097888, -7.279074604036327]}},
+{"type": "Feature", "properties": {"FID": 7, "id_teoritik": 2091316.5, "newx": 599925.2, "newy": 9195300.3, "newz": 0, "newid": 2091316.5, "Offset": "Normal", "Compen": "0"}, "geometry": {"type": "Point", "coordinates": [111.90521319787287, -7.279073698916364]}}
+]
+}
+  
