@@ -1893,3 +1893,134 @@ document.addEventListener("DOMContentLoaded", function () {
     }, true);
   }
 });
+// --------------------------------------------------------------------------
+// LAYER BOR CENTRAL (Central_Bor_leaflet.geojson) - WARNA MERAH (#ff0000)
+// --------------------------------------------------------------------------
+window.groupBorCentral = window.groupBorCentral || L.layerGroup();
+window._borCentralGeojsonCache = null;
+
+const BOR_CENTRAL_GEOJSON_URLS = [
+  "/static/Central_Bor_leaflet.geojson",
+  "/static/geojson/Central_Bor_leaflet.geojson"
+];
+
+function ensureBorCentralPane(targetMap) {
+  if (!targetMap || typeof targetMap.createPane !== "function") return undefined;
+  let pane = targetMap.getPane("borCentralPane");
+  if (!pane) {
+    pane = targetMap.createPane("borCentralPane");
+  }
+  pane.style.zIndex = 650;
+  return "borCentralPane";
+}
+
+function buildBorCentralPopupHtml(props) {
+  const p = props || {};
+  const idTeoritik = p.id_teoritik || p.Id_teoritik || p.Id_teoritti || p.ID || p.FID || "-";
+  const offsetText = p.Offset || p.offset || "Normal";
+  const jarakVal = p.Jarak_Offset || p.jarak_offset || "0";
+  const kompenVal = p.Kompen || p["Kompen ke"] || p.kompen || "0";
+  const infoJarak = (String(jarakVal) !== "0" && String(jarakVal).trim() !== "") ? ` (${jarakVal} m)` : "";
+
+  return `
+    <div style="font-size:11px; font-family:sans-serif; line-height:1.45;">
+      <b>🛠️ Info Bor Central</b><br>
+      <b>Id_teoritik :</b> <span style="color:#ff0000; font-weight:bold;">${idTeoritik}</span><br>
+      <b>Offset :</b> ${offsetText}${infoJarak}<br>
+      <b>Kompen ke:</b> ${kompenVal}
+    </div>
+  `;
+}
+
+window.loadBorCentralLayer = async function () {
+  const targetMap = window.currentMap || (typeof map !== "undefined" ? map : null);
+  if (!targetMap || typeof L === "undefined") return null;
+
+  try {
+    const { json: centralData, url: bgnUrl } = await fetchFirstAvailableJson(BOR_CENTRAL_GEOJSON_URLS);
+
+    if (!centralData || !Array.isArray(centralData.features)) {
+      console.warn("⚠️ File Central_Bor_leaflet.geojson tidak ditemukan di /static/.");
+      return null;
+    }
+
+    const validFeatures = centralData.features.filter(
+      feat => feat && feat.geometry && feat.geometry.coordinates
+    );
+
+    const collectionToRender = {
+      type: "FeatureCollection",
+      features: validFeatures
+    };
+
+    window._borCentralGeojsonCache = collectionToRender;
+    window.groupBorCentral.clearLayers();
+    ensureBorCentralPane(targetMap);
+
+    const borLayer = L.geoJSON(collectionToRender, {
+      pane: "borCentralPane",
+      pointToLayer: function (_feature, latlng) {
+        return L.circleMarker(latlng, {
+          pane: "borCentralPane",
+          radius: 5,
+          fillColor: "#ff0000",
+          color: "#ff0000",
+          weight: 1.5,
+          opacity: 1,
+          fillOpacity: 1
+        });
+      },
+      style: function () {
+        return {
+          color: "#ff0000",
+          weight: 2,
+          opacity: 1,
+          fillColor: "#ff0000",
+          fillOpacity: 0.9
+        };
+      },
+      onEachFeature: function (feature, layer) {
+        layer.bindPopup(buildBorCentralPopupHtml(feature.properties));
+      }
+    });
+
+    window.groupBorCentral.addLayer(borLayer);
+    if (!targetMap.hasLayer(window.groupBorCentral)) {
+      window.groupBorCentral.addTo(targetMap);
+    }
+    borLayer.eachLayer((lyr) => {
+      if (typeof lyr.bringToFront === "function") {
+        lyr.bringToFront();
+      }
+    });
+
+    console.log(`🛠️ Layer Bor Central termuat (${bgnUrl}): ${validFeatures.length} fitur`);
+    return collectionToRender;
+  } catch (err) {
+    console.error("Gagal memuat Central_Bor_leaflet.geojson:", err);
+    return null;
+  }
+};
+
+document.addEventListener("DOMContentLoaded", function () {
+  setTimeout(() => {
+    if (typeof window.loadBorCentralLayer === "function") {
+      window.loadBorCentralLayer();
+    }
+    if (typeof window.syncBorCountsFromGeojson === "function") {
+      window.syncBorCountsFromGeojson();
+    }
+  }, 500);
+});
+
+window.addEventListener("load", function () {
+  setTimeout(() => {
+    if (typeof window.syncBorCountsFromGeojson === "function") {
+      window.syncBorCountsFromGeojson();
+    }
+    const centralLen = window._borCentralGeojsonCache?.features?.length;
+    if (typeof centralLen === "number" && typeof window.setOverlayCountByLayer === "function") {
+      window.setOverlayCountByLayer(window.groupBorCentral, "bor central", centralLen);
+    }
+  }, 800);
+});
