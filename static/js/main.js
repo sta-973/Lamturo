@@ -1003,7 +1003,6 @@ window.renderInventoryRekap = function () {
           </tr>
       `;
   });
-
   const grandPct = grandTotal > 0 ? ((grandSudah / grandTotal) * 100).toFixed(2) + "%" : "0.00%";
 
   const elTotal = document.getElementById("inv-total-teoritik");
@@ -1026,10 +1025,10 @@ window.toggleInventoryModal = function () {
   if (!modal) return;
   const isHidden = window.getComputedStyle(modal).display === "none";
   if (isHidden) {
-      modal.style.display = "flex";
-      loadInventoryDataset();
+    modal.style.display = "flex";
+    loadInventoryDataset();
   } else {
-      modal.style.display = "none";
+    modal.style.display = "none";
   }
 };
 
@@ -1147,18 +1146,6 @@ async function loadBatasDesaLayer() {
 
         layer.bindPopup(buildVillagePopupHtml(p));
 
-        layer.on({
-          mouseover: function (e) {
-            const l = e.target;
-            if (l.setStyle) {
-              l.setStyle({ weight: 3, fillOpacity: 0.2 });
-            }
-          },
-          mouseout: function (e) {
-            geoJsonLayer.resetStyle(e.target);
-          }
-        });
-
         const labelText = getVillageLabelText(p);
         let centerLatLng = null;
         if (layer.getBounds && layer.getBounds().isValid()) {
@@ -1185,6 +1172,7 @@ async function loadBatasDesaLayer() {
             wadmkk,
             searchText: searchTokens.join(" | "),
             layer,
+            geometry: feature.geometry,
             centerLatLng
           });
         }
@@ -1193,10 +1181,87 @@ async function loadBatasDesaLayer() {
 
     window.groupBatasDesa.addLayer(geoJsonLayer);
 
+    let hoveredVillageItem = null;
+
+    const setVillageHoverState = (item, active) => {
+      if (!item || !item.layer) return;
+      const l = item.layer;
+      if (active) {
+        if (l.setStyle) {
+          l.setStyle({
+            color: '#38bdf8',
+            weight: 3.5,
+            fillColor: '#38bdf8',
+            fillOpacity: 0.25
+          });
+        }
+        if (targetMap.getContainer) {
+          targetMap.getContainer().style.cursor = 'pointer';
+        }
+        if (l._renderer && l._renderer._container) {
+          l._renderer._container.style.cursor = 'pointer';
+        }
+      } else {
+        geoJsonLayer.resetStyle(l);
+        if (targetMap.getContainer) {
+          targetMap.getContainer().style.cursor = '';
+        }
+        if (l._renderer && l._renderer._container) {
+          l._renderer._container.style.cursor = '';
+        }
+      }
+    };
+
+    if (targetMap._villageHoverMoveHandler) {
+      targetMap.off("mousemove", targetMap._villageHoverMoveHandler);
+    }
+    targetMap._villageHoverMoveHandler = function (e) {
+      if (!targetMap.hasLayer(window.groupBatasDesa) || !e || !e.latlng) {
+        if (hoveredVillageItem) {
+          setVillageHoverState(hoveredVillageItem, false);
+          hoveredVillageItem = null;
+        }
+        return;
+      }
+
+      const pt = [e.latlng.lng, e.latlng.lat];
+      const found = window._villageSearchIndex.find(
+        item => item.geometry && typeof pointInVillageGeometry === "function" && pointInVillageGeometry(pt, item.geometry)
+      ) || null;
+
+      if (found !== hoveredVillageItem) {
+        if (hoveredVillageItem) {
+          setVillageHoverState(hoveredVillageItem, false);
+        }
+        hoveredVillageItem = found;
+        if (hoveredVillageItem) {
+          setVillageHoverState(hoveredVillageItem, true);
+        }
+      } else if (hoveredVillageItem && targetMap.getContainer) {
+        targetMap.getContainer().style.cursor = 'pointer';
+      }
+    };
+    targetMap.on("mousemove", targetMap._villageHoverMoveHandler);
+
+    if (targetMap._villageHoverOutHandler) {
+      targetMap.off("mouseout", targetMap._villageHoverOutHandler);
+    }
+    targetMap._villageHoverOutHandler = function () {
+      if (hoveredVillageItem) {
+        setVillageHoverState(hoveredVillageItem, false);
+        hoveredVillageItem = null;
+      }
+    };
+    targetMap.on("mouseout", targetMap._villageHoverOutHandler);
+
     const syncVillageLabelsByZoom = () => {
       if (!targetMap.hasLayer(window.groupBatasDesa)) {
         if (targetMap.hasLayer(labelMarkersGroup)) {
           targetMap.removeLayer(labelMarkersGroup);
+        }
+        if (hoveredVillageItem) {
+          setVillageHoverState(hoveredVillageItem, false);
+          hoveredVillageItem = null;
         }
         return;
       }
@@ -1216,6 +1281,10 @@ async function loadBatasDesaLayer() {
     window.groupBatasDesa.on("remove", () => {
       if (targetMap.hasLayer(labelMarkersGroup)) {
         targetMap.removeLayer(labelMarkersGroup);
+      }
+      if (hoveredVillageItem) {
+        setVillageHoverState(hoveredVillageItem, false);
+        hoveredVillageItem = null;
       }
     });
 
@@ -1437,7 +1506,6 @@ function buildBangunanPopupHtml(props, matchedVillageName) {
   `;
 }
 
-// Fungsi pencarian bangunan berdasarkan kolom ID
 window.searchBangunanById = function (rawQuery) {
   const q = String(rawQuery || "").trim().toLowerCase();
   if (!q || !Array.isArray(window._bangunanSearchIndex) || window._bangunanSearchIndex.length === 0) {
@@ -1630,7 +1698,6 @@ async function loadBangunanEastLayer() {
     let luarDesaCount = 0;
 
     validFeatures.forEach((feat, fIdx) => {
-      const props = feat.properties || {};
       const pt = getBuildingRepresentativeLngLat(feat.geometry);
       const matchedVillage = pt
         ? villageEntries.find(v => pointInVillageGeometry(pt, v.geometry))
@@ -1644,18 +1711,8 @@ async function loadBangunanEastLayer() {
         );
         row.jumlahBangunan += 1;
         matchedVillagePerFeature.set(fIdx, matchedVillage.namaDesa);
-        return;
-      }
-
-      luarDesaCount += 1;
-      const propsDesa = String(props.DESA || props.Desa || props.WADMKD || "").trim();
-      if (propsDesa) {
-        const propsKec = String(props.KECAMATAN || props.Kecamatan || props.WADMKC || "-").trim();
-        const propsKab = String(props.KABUPATEN || props.Kabupaten || props.WADMKK || "-").trim();
-        const row = ensureVillageRow(propsDesa, propsKec, propsKab);
-        row.jumlahBangunan += 1;
-        matchedVillagePerFeature.set(fIdx, `${propsDesa} (Luar Poligon Desa)`);
       } else {
+        luarDesaCount += 1;
         matchedVillagePerFeature.set(fIdx, "Luar Batas Desa");
       }
     });
@@ -1746,14 +1803,14 @@ window.renderBangunanRekapTable = function () {
       const safeDesaParam = encodeURIComponent(row.namaDesa);
 
       return `
-        <tr style="background: ${bg}; color: #f8fafc;">
+        <tr onclick="zoomKeDesaDariRekap('${safeDesaParam}')" title="Klik untuk zoom ke batas desa ${row.namaDesa}" style="background: ${bg}; color: #f8fafc; cursor: pointer;">
           <td style="padding: 7px 6px; border: 1px solid #334155; text-align: center;">${idx + 1}</td>
-          <td style="padding: 7px 8px; border: 1px solid #334155; font-weight: bold;">${row.namaDesa}</td>
+          <td style="padding: 7px 8px; border: 1px solid #334155; font-weight: bold; cursor: pointer;">${row.namaDesa}</td>
           <td style="padding: 7px 8px; border: 1px solid #334155; color: #cbd5e1;">${row.kecamatan}</td>
           <td style="padding: 7px 8px; border: 1px solid #334155; text-align: right; font-weight: bold; color: #4ade80;">${row.jumlahBangunan.toLocaleString('id-ID')}</td>
           <td style="padding: 7px 8px; border: 1px solid #334155; text-align: right;">${pct}</td>
           <td style="padding: 7px 6px; border: 1px solid #334155; text-align: center;">
-            <button type="button" onclick="zoomKeDesaDariRekap('${safeDesaParam}')" style="background: #0284c7; color: #fff; border: none; padding: 3px 8px; border-radius: 4px; cursor: pointer; font-size: 11px; font-weight: bold;">🔍</button>
+            <button type="button" onclick="event.stopPropagation(); zoomKeDesaDariRekap('${safeDesaParam}')" style="background: #0284c7; color: #fff; border: none; padding: 3px 8px; border-radius: 4px; cursor: pointer; font-size: 11px; font-weight: bold;">🔍</button>
           </td>
         </tr>
       `;
@@ -1836,235 +1893,3 @@ document.addEventListener("DOMContentLoaded", function () {
     }, true);
   }
 });
-
-// --------------------------------------------------------------------------
-// UPDATE JUMLAH POIN DI SEBELAH KANAN LABEL LAYER CONTROL
-// --------------------------------------------------------------------------
-window.setOverlayCountByLayer = function (targetLayer, fallbackKeyword, count) {
-    if (typeof count !== "number" || isNaN(count)) return false;
-  
-    const overlaysRoot =
-      window.layerControl?._overlaysList ||
-      document.querySelector(".leaflet-control-layers-overlays");
-    if (!overlaysRoot) return false;
-  
-    let matchedNameFromControl = "";
-    if (window.layerControl && Array.isArray(window.layerControl._layers) && targetLayer) {
-      const foundObj = window.layerControl._layers.find(
-        (item) => item.overlay && item.layer === targetLayer
-      );
-      if (foundObj && foundObj.name) {
-        matchedNameFromControl = String(foundObj.name)
-          .replace(/\s*\(\d[\d.,]*\)\s*$/, "")
-          .trim()
-          .toLowerCase();
-      }
-    }
-  
-    const keyLower = String(fallbackKeyword || "").trim().toLowerCase();
-    const labels = overlaysRoot.querySelectorAll("label");
-    let updated = false;
-  
-    labels.forEach((lbl) => {
-      const fullText = String(lbl.textContent || "")
-        .replace(/\s*\(\d[\d.,]*\)\s*$/, "")
-        .trim()
-        .toLowerCase();
-  
-      const isMatch =
-        (matchedNameFromControl && fullText.includes(matchedNameFromControl)) ||
-        (keyLower && fullText.includes(keyLower));
-  
-      if (!isMatch) return;
-  
-      let badge = lbl.querySelector(".bor-count-badge");
-      if (!badge) {
-        badge = document.createElement("span");
-        badge.className = "bor-count-badge";
-        badge.style.color = "#ff3b30";
-        badge.style.fontWeight = "bold";
-        badge.style.marginLeft = "4px";
-  
-        const targetContainer = lbl.querySelector("div") || lbl;
-        targetContainer.appendChild(badge);
-      }
-  
-      badge.textContent = `(${count})`;
-      updated = true;
-    });
-  
-    return updated;
-  };
-  
-  window.syncBorCountsFromGeojson = async function () {
-    const [eastData, centralData] = await Promise.all([
-      fetchFirstAvailableJson([
-        "/static/Offset_kompen_leaflet.geojson",
-        "/static/geojson/Offset_kompen_leaflet.geojson"
-      ]),
-      fetchFirstAvailableJson([
-        "/static/Central_Bor_leaflet.geojson",
-        "/static/geojson/Central_Bor_leaflet.geojson"
-      ])
-    ]);
-  
-    const eastCount = Array.isArray(eastData?.json?.features)
-      ? eastData.json.features.filter((f) => f && f.geometry && f.geometry.coordinates).length
-      : null;
-  
-    const centralCount = Array.isArray(centralData?.json?.features)
-      ? centralData.json.features.filter((f) => f && f.geometry && f.geometry.coordinates).length
-      : null;
-  
-    const tryApply = () => {
-      const eastLayerObj =
-        typeof offsetLayerGroup !== "undefined" ? offsetLayerGroup : window.offsetLayerGroup;
-      const okEast = eastCount === null ? true : window.setOverlayCountByLayer(eastLayerObj, "bor east", eastCount);
-      const okCentral =
-        centralCount === null
-          ? true
-          : window.setOverlayCountByLayer(window.groupBorCentral, "bor central", centralCount);
-      return okEast && okCentral;
-    };
-  
-    if (tryApply()) return;
-  
-    let tries = 0;
-    const interval = setInterval(() => {
-      tries += 1;
-      if (tryApply() || tries >= 25) {
-        clearInterval(interval);
-      }
-    }, 300);
-  };
-  
-  // --------------------------------------------------------------------------
-  // LAYER BOR CENTRAL (Central_Bor_leaflet.geojson)
-  // --------------------------------------------------------------------------
-  window.groupBorCentral = window.groupBorCentral || L.layerGroup();
-  window._borCentralGeojsonCache = null;
-  
-  const BOR_CENTRAL_GEOJSON_URLS = [
-    "/static/Central_Bor_leaflet.geojson",
-    "/static/geojson/Central_Bor_leaflet.geojson"
-  ];
-  
-  function ensureBorCentralPane(targetMap) {
-    if (!targetMap || typeof targetMap.createPane !== "function") return undefined;
-    let pane = targetMap.getPane("borCentralPane");
-    if (!pane) {
-        pane = targetMap.createPane("borCentralPane");
-    }
-    pane.style.zIndex = 650;
-    return "borCentralPane";
-  }
-  
-  function buildBorCentralPopupHtml(props) {
-    const p = props || {};
-    const idTeoritik = p.id_teoritik || p.Id_teoritik || p.Id_teoritti || p.ID || p.FID || "-";
-    const offsetText = p.Offset || p.offset || "Normal";
-    const jarakVal = p.Jarak_Offset || p.jarak_offset || "0";
-    const kompenVal = p.Kompen || p["Kompen ke"] || p.kompen || "0";
-    const infoJarak = (String(jarakVal) !== "0" && String(jarakVal).trim() !== "") ? ` (${jarakVal} m)` : "";
-  
-    return `
-      <div style="font-size:11px; font-family:sans-serif; line-height:1.45;">
-        <b>🛠️ Info Bor Central</b><br>
-        <b>Id_teoritik :</b> <span style="color:#ff0000; font-weight:bold;">${idTeoritik}</span><br>
-        <b>Offset :</b> ${offsetText}${infoJarak}<br>
-        <b>Kompen ke:</b> ${kompenVal}
-      </div>
-    `;
-  }
-  
-  window.loadBorCentralLayer = async function () {
-    const targetMap = window.currentMap || (typeof map !== "undefined" ? map : null);
-    if (!targetMap || typeof L === "undefined") return null;
-  
-    try {
-      const { json: centralData, url: bgnUrl } = await fetchFirstAvailableJson(BOR_CENTRAL_GEOJSON_URLS);
-  
-      if (!centralData || !Array.isArray(centralData.features)) {
-        console.warn("⚠️ File Central_Bor_leaflet.geojson tidak ditemukan di /static/.");
-        return null;
-      }
-  
-      const validFeatures = centralData.features.filter(
-        feat => feat && feat.geometry && feat.geometry.coordinates
-      );
-  
-      const collectionToRender = {
-        type: "FeatureCollection",
-        features: validFeatures
-      };
-  
-      window._borCentralGeojsonCache = collectionToRender;
-      window.groupBorCentral.clearLayers();
-      ensureBorCentralPane(targetMap);
-  
-      const borLayer = L.geoJSON(collectionToRender, {
-        pane: "borCentralPane",
-        pointToLayer: function (_feature, latlng) {
-          return L.circleMarker(latlng, {
-            pane: "borCentralPane",
-            radius: 5,
-            fillColor: "#ff0000",
-            color: "#ff0000",
-            weight: 1.5,
-            opacity: 1,
-            fillOpacity: 1
-          });
-        },
-        style: function () {
-          return {
-            color: "#ff0000",
-            weight: 2,
-            opacity: 1,
-            fillColor: "#ff0000",
-            fillOpacity: 0.9
-          };
-        },
-        onEachFeature: function (feature, layer) {
-          layer.bindPopup(buildBorCentralPopupHtml(feature.properties));
-        }
-      });
-      
-      window.groupBorCentral.addLayer(borLayer);
-      if (!targetMap.hasLayer(window.groupBorCentral)) {
-        window.groupBorCentral.addTo(targetMap);
-      }
-      borLayer.eachLayer((lyr) => {
-        if (typeof lyr.bringToFront === "function") {
-          lyr.bringToFront();
-        }
-      });
-  
-      console.log(`🛠️ Layer Bor Central termuat (${bgnUrl}): ${validFeatures.length} fitur`);
-      return collectionToRender;
-    } catch (err) {
-      console.error("Gagal memuat Central_Bor_leaflet.geojson:", err);
-      return null;
-    }
-  };
-  
-  document.addEventListener("DOMContentLoaded", function () {
-    setTimeout(() => {
-      if (typeof window.loadBorCentralLayer === "function") {
-        window.loadBorCentralLayer();
-      }
-      if (typeof window.syncBorCountsFromGeojson === "function") {
-        window.syncBorCountsFromGeojson();
-      }
-    }, 500);
-  });
-  window.addEventListener("load", function () {
-    setTimeout(() => {
-      if (typeof window.syncBorCountsFromGeojson === "function") {
-        window.syncBorCountsFromGeojson();
-      }
-      const centralLen = window._borCentralGeojsonCache?.features?.length;
-      if (typeof centralLen === "number" && typeof window.setOverlayCountByLayer === "function") {
-        window.setOverlayCountByLayer(window.groupBorCentral, "bor central", centralLen);
-      }
-    }, 800);
-  });
