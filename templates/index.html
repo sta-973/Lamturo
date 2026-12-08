@@ -398,7 +398,7 @@
   // Variabel Peta & Layer
   let map, baseGoogleHybrid, baseGoogleSat, baseEsriSat, baseOSM;
   let groupSource, groupReceiver, groupPointLabels;
-  let groupJalan, groupBM, groupLintasan, groupKeterangan, groupCamp, groupHazard;
+  let groupJalan, groupBM, groupLintasan, groupKeterangan, groupCamp, groupBufferLine;
   let groupPartes, groupRepeater, groupLaboPartes, groupVibro, groupSpPartes, groupPPVEast;
   let offsetLayerGroup;
 
@@ -1330,19 +1330,36 @@
         }
       });
 
-      loadGeoJsonFile("HazardMap_leaflet.geojson").then(hazardData => {
-        if (hazardData && groupHazard) {
-          L.geoJSON(hazardData, {
-            style: { color: '#dc3545', weight: 2, fillColor: '#dc3545', fillOpacity: 0.45, dashArray: '5, 5' },
-            pointToLayer: (f, latlng) => L.circleMarker(latlng, { radius: 0.5, fillColor: '#dc3545', color: '#ffffff', weight: 0.5, fillOpacity: 0.1 }),
-            onEachFeature: (f, l) => {
-              const p = f.properties || {};
-              const infoHazard = p.KETERANGAN || p.Nama || p.Keterangan || p.Desc_ || "Area Potensi Bahaya / Hazard";
-              l.bindPopup(`<b style="color:#dc3545;">⚠️ Hazard Map:</b> ${infoHazard}`);
-            }
-          }).addTo(groupHazard);
-        }
-      });
+      loadGeoJsonFile("Buffer_Line_leaflet.geojson").then((bufferData) => {
+  if (bufferData && groupBufferLine) {
+    groupBufferLine.clearLayers();
+    L.geoJSON(bufferData, {
+      style: {
+        color: "#FFFFFF",
+        weight: 3.5,
+        opacity: 0.9,
+        dashArray: "6, 4"
+      },
+      onEachFeature: (f, layer) => {
+        const p = f.properties || {};
+        const infoBuffer = p.Layer || p.Line || p.ID || "-";
+        layer.bindPopup(`
+          <div style="font-size:12px; line-height:1.45; min-width:170px;">
+            <div style="font-weight:bold; color:#FFFFFF; border-bottom:1px solid #cbd5e1; margin-bottom:4px; padding-bottom:2px;">
+              📏 Buffer_Line
+            </div>
+            <div><b>ID:</b> ${p.ID ?? "-"}</div>
+            <div><b>Line:</b> ${p.Line ?? "-"}</div>
+            <div><b>Layer:</b> ${p.Layer ?? "-"}</div>
+            <div><b>X:</b> ${p.X ?? "-"}</div>
+            <div><b>Y:</b> ${p.Y ?? "-"}</div>
+            <div style="display:none;">${infoBuffer}</div>
+          </div>
+        `);
+      }
+    }).addTo(groupBufferLine);
+  }
+});
 
       loadGeoJsonFile("Posisi_Repeater_leaflet.geojson").then(data => {
         if (data && groupRepeater) {
@@ -1486,7 +1503,7 @@ document.addEventListener("DOMContentLoaded", function() {
   groupLintasan = L.layerGroup().addTo(map);
   groupKeterangan = L.layerGroup().addTo(map);
   groupCamp = L.layerGroup().addTo(map);
-  groupHazard = L.layerGroup();
+  groupBufferLine = L.layerGroup();
 
   groupPartes = L.layerGroup();
   groupRepeater = L.layerGroup();
@@ -1524,7 +1541,7 @@ document.addEventListener("DOMContentLoaded", function() {
       "Partes Area 🟣": groupPartes,
       "Keterangan": groupKeterangan,
       "Camp Seismik": groupCamp,
-      "Hazard Area ⚠️": groupHazard,
+      "Buffer_Line": groupBufferLine,
       "📡 Repeater": groupRepeater,
       "🚜 Posisi Vibro": groupVibro,
       "⛺ Labo Partes": groupLaboPartes,
