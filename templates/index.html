@@ -1430,7 +1430,7 @@
             },
             onEachFeature: (f, l) => {
               const p = f.properties || {};
-              l.bindPopup(`<b>📍 SP Partes:</b> ${p.Nama || p.ID || p.Line || 'SP Partes'}`);
+              l.bindPopup(`<b>📍 SP Vibro:</b> ${p.Nama || p.ID || p.Line || 'SP Vibro'}`);
             }
           }).addTo(groupSpPartes);
         }
@@ -1528,7 +1528,7 @@ document.addEventListener("DOMContentLoaded", function() {
       "📡 Repeater": groupRepeater,
       "🚜 Posisi Vibro": groupVibro,
       "⛺ Labo Partes": groupLaboPartes,
-      "📍 SP Partes": groupSpPartes,
+      "📍 SP Vibro": groupSpPartes,
       "🚒 PPV East": groupPPVEast,
       "🛠️ Bor East": offsetLayerGroup,
       "🛠️ Bor Central": groupBorCentral,
