@@ -759,6 +759,14 @@ window._inventorySourceCache = {
   blocks: { east: {}, central: {}, west: {} }
 };
 
+window._vibroShotGeojsonCache = null;
+
+const VIBRO_SHOT_GEOJSON_URLS = [
+  "/static/SP_Partes_leaflet.geojson",
+  "/static/sp_partes_leaflet.geojson",
+  "/static/geojson/SP_Partes_leaflet.geojson"
+];
+
 function normalizeInvLine(rawLine) {
   if (rawLine === undefined || rawLine === null) return "-";
   const s = String(rawLine).trim().replace(/^0+/, "");
@@ -780,7 +788,7 @@ function isExactDotFive(val) {
 
   const num = Number(str);
   if (!isNaN(num) && Number.isFinite(num)) {
-      return Math.abs(Math.abs(num % 1) - 0.5) < 1e-6;
+    return Math.abs(Math.abs(num % 1) - 0.5) < 1e-6;
   }
   return false;
 }
@@ -790,7 +798,7 @@ function normalizeDotFiveToken(val) {
   const str = String(val).trim().replace(",", ".");
   const num = Number(str);
   if (!isNaN(num) && Number.isFinite(num)) {
-      return num.toFixed(1);
+    return num.toFixed(1);
   }
   return str;
 }
@@ -817,135 +825,215 @@ function getOffsetSpToken(props) {
 
 async function fetchInventoryJsonOptional(url) {
   try {
-      const res = await fetch(url);
-      if (!res.ok) return null;
-      return await res.json();
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    return await res.json();
   } catch (_) {
-      return null;
+    return null;
   }
 }
 
-async function loadInventoryDataset() {
-    try {
-      const [eastMain, eastA, eastB, central, west, offsetData, centralBorData] = await Promise.all([
-        fetchInventoryJsonOptional('/static/East_Block_leaflet.geojson'),
-        fetchInventoryJsonOptional('/static/EastA_Block_leaflet.geojson'),
-        fetchInventoryJsonOptional('/static/EastB_Block_leaflet.geojson'),
-        fetchInventoryJsonOptional('/static/Central_Block.geojson'),
-        fetchInventoryJsonOptional('/static/West_Block.geojson'),
-        fetchInventoryJsonOptional('/static/Offset_kompen_leaflet.geojson'),
-        fetchFirstAvailableJson([
-          '/static/Central_Bor_leaflet.geojson',
-          '/static/geojson/Central_Bor_leaflet.geojson'
-        ]).then(r => r.json)
-      ]);
-  
-      const blocks = { east: {}, central: {}, west: {} };
-      const spTokenLocations = new Map();
-  
-      const scanTheoreticalFile = (geojson, blockKey) => {
-        if (!geojson || !Array.isArray(geojson.features)) return;
-  
-        geojson.features.forEach(feat => {
-          const p = feat.properties || {};
-          const spToken = getTheoSpIdToken(p);
-          if (!spToken) return;
-  
-          const line = extractInvLineFromProps(p);
-          if (line === "-") return;
-  
-          if (!blocks[blockKey][line]) {
-            blocks[blockKey][line] = { total: 0, sudahBor: 0, belumBor: 0, shot: "" };
-          }
-  
-          blocks[blockKey][line].total += 1;
-  
-          if (!spTokenLocations.has(spToken)) {
-            spTokenLocations.set(spToken, []);
-          }
-          spTokenLocations.get(spToken).push({ blockKey, line });
-        });
-      };
-  
-      scanTheoreticalFile(eastMain, 'east');
-      scanTheoreticalFile(eastA, 'east');
-      scanTheoreticalFile(eastB, 'east');
-      scanTheoreticalFile(central, 'central');
-      scanTheoreticalFile(west, 'west');
-  
-      const matchedSpByBlockLine = { east: {}, central: {}, west: {} };
-      let offsetReadCount = 0;
-      let offsetMatchedCount = 0;
-  
-      const registerBorFeature = (feat, forcedBlockKey = null) => {
-        const p = feat.properties || {};
-        const spToken = getOffsetSpToken(p);
-        if (!spToken) return false;
-  
-        offsetReadCount += 1;
-        const locs = spTokenLocations.get(spToken);
-        let matchedAny = false;
-  
-        if (locs && locs.length > 0) {
-          const propLineRaw = p.Line ?? p.line ?? p.LINE ?? p.Line_Name ?? p.LINE_NAME ?? p.LINE_NO ?? "";
-          const propLine = propLineRaw !== "" ? normalizeInvLine(propLineRaw) : null;
-  
-          locs.forEach(loc => {
-            if (forcedBlockKey && loc.blockKey !== forcedBlockKey) return;
-            if (propLine && propLine !== "-" && loc.line !== propLine) return;
-  
-            if (!matchedSpByBlockLine[loc.blockKey][loc.line]) {
-              matchedSpByBlockLine[loc.blockKey][loc.line] = new Set();
-            }
-            matchedSpByBlockLine[loc.blockKey][loc.line].add(spToken);
-            matchedAny = true;
-          });
-        }
-  
-        if (matchedAny) offsetMatchedCount += 1;
-        return matchedAny;
-      };
-  
-      if (offsetData && Array.isArray(offsetData.features)) {
-        offsetData.features.forEach(feat => registerBorFeature(feat, null));
+async function loadSpPartesVibroData(forceReload = false) {
+  if (window._vibroShotGeojsonCache && !forceReload) {
+    return window._vibroShotGeojsonCache;
+  }
+
+  const res =
+    typeof fetchFirstAvailableJson === "function"
+      ? await fetchFirstAvailableJson(VIBRO_SHOT_GEOJSON_URLS)
+      : { json: null, url: null };
+
+  if (!res || !res.json || !Array.isArray(res.json.features)) {
+    console.warn("⚠️ SP_Partes_leaflet.geojson tidak ditemukan atau kosong.");
+    return null;
+  }
+
+  const validFeatures = res.json.features.filter(
+    (f) => f && f.geometry && f.geometry.coordinates
+  );
+
+  const payload = {
+    url: res.url,
+    total: validFeatures.length,
+    features: validFeatures
+  };
+
+  window._vibroShotGeojsonCache = payload;
+  console.log(`⚡ Data Vibro shot termuat (${res.url}): ${validFeatures.length} titik.`);
+  return payload;
+}
+
+function findVibroShotRowElement() {
+  const directById = document.getElementById("inv-vibro-shot");
+  if (directById) return directById;
+
+  const candidates = Array.from(
+    document.querySelectorAll("tr, .summary-row, .rekap-row, .info-row, div")
+  );
+
+  for (const el of candidates) {
+    if (el.children && el.children.length > 6) continue;
+    const text = String(el.textContent || "").trim();
+    if (!/vibro\s*shot/i.test(text)) continue;
+
+    if (el.tagName === "TR") {
+      const cells = el.querySelectorAll("td");
+      if (cells.length >= 2) {
+        return cells[cells.length - 1];
       }
-  
-      let centralBorReadCount = 0;
-      let centralBorMatchedCount = 0;
-      if (centralBorData && Array.isArray(centralBorData.features)) {
-        centralBorData.features.forEach(feat => {
-          const beforeRead = offsetReadCount;
-          const matched = registerBorFeature(feat, 'central');
-          if (offsetReadCount > beforeRead) centralBorReadCount += 1;
-          if (matched) centralBorMatchedCount += 1;
-        });
-      }
-  
-      ['east', 'central', 'west'].forEach(bKey => {
-        Object.keys(blocks[bKey]).forEach(line => {
-          const totalSp = blocks[bKey][line].total;
-          const matchedSet = matchedSpByBlockLine[bKey]?.[line] || new Set();
-          const sudahBor = Math.min(totalSp, matchedSet.size);
-          const belumBor = Math.max(0, totalSp - sudahBor);
-  
-          blocks[bKey][line].sudahBor = sudahBor;
-          blocks[bKey][line].belumBor = belumBor;
-        });
-      });
-  
-      window._inventorySourceCache = {
-        loaded: true,
-        blocks
-      };
-  
-      console.log(
-        `✅ Inventory (.5): bor terbaca=${offsetReadCount} (Central=${centralBorReadCount}), cocok ke ID teoritik=${offsetMatchedCount} (Central=${centralBorMatchedCount})`
-      );
-      renderInventoryRekap();
-    } catch (err) {
-      console.warn("Peringatan muat data inventory:", err);
+    }
+
+    const valueEl = el.querySelector(
+      ".value, .val, .stat-value, .count, span:last-child, b:last-child, strong:last-child"
+    );
+    if (valueEl && valueEl !== el && !/vibro\s*shot/i.test(valueEl.textContent || "")) {
+      return valueEl;
     }
   }
+
+  return null;
+}
+
+function applyVibroShotValueToDom(totalVal) {
+  if (typeof totalVal !== "number" || isNaN(totalVal)) return;
+  const targetCell = findVibroShotRowElement();
+  if (!targetCell) return;
+  const formatted = Number(totalVal).toLocaleString("id-ID");
+  if (String(targetCell.textContent || "").trim() !== formatted) {
+    targetCell.textContent = formatted;
+  }
+}
+
+window.syncVibroShotRekap = async function (forceReload = false) {
+  const data = await loadSpPartesVibroData(forceReload);
+  if (!data) return 0;
+  applyVibroShotValueToDom(data.total);
+  return data.total;
+};
+
+async function loadInventoryDataset() {
+  try {
+    const [eastMain, eastA, eastB, central, west, offsetData, centralBorData] = await Promise.all([
+      fetchInventoryJsonOptional('/static/East_Block_leaflet.geojson'),
+      fetchInventoryJsonOptional('/static/EastA_Block_leaflet.geojson'),
+      fetchInventoryJsonOptional('/static/EastB_Block_leaflet.geojson'),
+      fetchInventoryJsonOptional('/static/Central_Block.geojson'),
+      fetchInventoryJsonOptional('/static/West_Block.geojson'),
+      fetchInventoryJsonOptional('/static/Offset_kompen_leaflet.geojson'),
+      fetchFirstAvailableJson([
+        '/static/Central_Bor_leaflet.geojson',
+        '/static/geojson/Central_Bor_leaflet.geojson'
+      ]).then(r => r.json)
+    ]);
+
+    const blocks = { east: {}, central: {}, west: {} };
+    const spTokenLocations = new Map();
+
+    const scanTheoreticalFile = (geojson, blockKey) => {
+      if (!geojson || !Array.isArray(geojson.features)) return;
+
+      geojson.features.forEach(feat => {
+        const p = feat.properties || {};
+        const spToken = getTheoSpIdToken(p);
+        if (!spToken) return;
+
+        const line = extractInvLineFromProps(p);
+        if (line === "-") return;
+
+        if (!blocks[blockKey][line]) {
+          blocks[blockKey][line] = { total: 0, sudahBor: 0, belumBor: 0, shot: "" };
+        }
+
+        blocks[blockKey][line].total += 1;
+
+        if (!spTokenLocations.has(spToken)) {
+          spTokenLocations.set(spToken, []);
+        }
+        spTokenLocations.get(spToken).push({ blockKey, line });
+      });
+    };
+
+    scanTheoreticalFile(eastMain, 'east');
+    scanTheoreticalFile(eastA, 'east');
+    scanTheoreticalFile(eastB, 'east');
+    scanTheoreticalFile(central, 'central');
+    scanTheoreticalFile(west, 'west');
+
+    const matchedSpByBlockLine = { east: {}, central: {}, west: {} };
+    let offsetReadCount = 0;
+    let offsetMatchedCount = 0;
+
+    const registerBorFeature = (feat, forcedBlockKey = null) => {
+      const p = feat.properties || {};
+      const spToken = getOffsetSpToken(p);
+      if (!spToken) return false;
+
+      offsetReadCount += 1;
+      const locs = spTokenLocations.get(spToken);
+      let matchedAny = false;
+
+      if (locs && locs.length > 0) {
+        const propLineRaw = p.Line ?? p.line ?? p.LINE ?? p.Line_Name ?? p.LINE_NAME ?? p.LINE_NO ?? "";
+        const propLine = propLineRaw !== "" ? normalizeInvLine(propLineRaw) : null;
+
+        locs.forEach(loc => {
+          if (forcedBlockKey && loc.blockKey !== forcedBlockKey) return;
+          if (propLine && propLine !== "-" && loc.line !== propLine) return;
+
+          if (!matchedSpByBlockLine[loc.blockKey][loc.line]) {
+            matchedSpByBlockLine[loc.blockKey][loc.line] = new Set();
+          }
+          matchedSpByBlockLine[loc.blockKey][loc.line].add(spToken);
+          matchedAny = true;
+        });
+      }
+
+      if (matchedAny) offsetMatchedCount += 1;
+      return matchedAny;
+    };
+
+    if (offsetData && Array.isArray(offsetData.features)) {
+      offsetData.features.forEach(feat => registerBorFeature(feat, null));
+    }
+
+    let centralBorReadCount = 0;
+    let centralBorMatchedCount = 0;
+    if (centralBorData && Array.isArray(centralBorData.features)) {
+      centralBorData.features.forEach(feat => {
+        const beforeRead = offsetReadCount;
+        const matched = registerBorFeature(feat, 'central');
+        if (offsetReadCount > beforeRead) centralBorReadCount += 1;
+        if (matched) centralBorMatchedCount += 1;
+      });
+    }
+
+    ['east', 'central', 'west'].forEach(bKey => {
+      Object.keys(blocks[bKey]).forEach(line => {
+        const totalSp = blocks[bKey][line].total;
+        const matchedSet = matchedSpByBlockLine[bKey]?.[line] || new Set();
+        const sudahBor = Math.min(totalSp, matchedSet.size);
+        const belumBor = Math.max(0, totalSp - sudahBor);
+
+        blocks[bKey][line].sudahBor = sudahBor;
+        blocks[bKey][line].belumBor = belumBor;
+      });
+    });
+
+    window._inventorySourceCache = {
+      loaded: true,
+      blocks
+    };
+
+    console.log(
+      `✅ Inventory (.5): bor terbaca=${offsetReadCount} (Central=${centralBorReadCount}), cocok ke ID teoritik=${offsetMatchedCount} (Central=${centralBorMatchedCount})`
+    );
+
+    await window.syncVibroShotRekap(false);
+    renderInventoryRekap();
+  } catch (err) {
+    console.warn("Peringatan muat data inventory:", err);
+  }
+}
 
 window.renderInventoryRekap = function () {
   const selectEl = document.getElementById("inventoryBlockSelect");
@@ -958,16 +1046,16 @@ window.renderInventoryRekap = function () {
 
   const now = new Date();
   if (dateLabel) {
-      dateLabel.textContent = now.toLocaleDateString('id-ID', {
-          day: '2-digit', month: 'short', year: 'numeric'
-      });
+    dateLabel.textContent = now.toLocaleDateString('id-ID', {
+      day: '2-digit', month: 'short', year: 'numeric'
+    });
   }
 
   const linesSorted = Object.keys(lineMap).sort((a, b) => {
-      const numA = parseFloat(a);
-      const numB = parseFloat(b);
-      if (!isNaN(numA) && !isNaN(numB)) return numA - numB;
-      return a.localeCompare(b);
+    const numA = parseFloat(a);
+    const numB = parseFloat(b);
+    if (!isNaN(numA) && !isNaN(numB)) return numA - numB;
+    return a.localeCompare(b);
   });
 
   let grandTotal = 0;
@@ -977,31 +1065,31 @@ window.renderInventoryRekap = function () {
   let htmlRows = "";
 
   linesSorted.forEach((line, idx) => {
-      const item = lineMap[line];
-      const total = item.total || 0;
-      const sudah = Math.min(total, item.sudahBor || 0);
-      const belum = Math.max(0, total - sudah);
-      const sisa = belum;
-      const pctTase = total > 0 ? ((sudah / total) * 100).toFixed(2) + "%" : "0.00%";
-      const shot = "";
+    const item = lineMap[line];
+    const total = item.total || 0;
+    const sudah = Math.min(total, item.sudahBor || 0);
+    const belum = Math.max(0, total - sudah);
+    const sisa = belum;
+    const pctTase = total > 0 ? ((sudah / total) * 100).toFixed(2) + "%" : "0.00%";
+    const shot = "";
 
-      grandTotal += total;
-      grandSudah += sudah;
-      grandBelum += belum;
-      grandSisa += sisa;
+    grandTotal += total;
+    grandSudah += sudah;
+    grandBelum += belum;
+    grandSisa += sisa;
 
-      const rowBg = idx % 2 === 0 ? "#1e293b" : "#172033";
-      htmlRows += `
-          <tr style="background: ${rowBg}; color: #f8fafc;">
-              <td style="padding: 6px; border: 1px solid #334155; font-weight: bold;">${line}</td>
-              <td style="padding: 6px; border: 1px solid #334155;">${total.toLocaleString('id-ID')}</td>
-              <td style="padding: 6px; border: 1px solid #334155; color: #4ade80; font-weight: bold;">${sudah.toLocaleString('id-ID')}</td>
-              <td style="padding: 6px; border: 1px solid #334155; color: #facc15;">${belum.toLocaleString('id-ID')}</td>
-              <td style="padding: 6px; border: 1px solid #334155;">${sisa.toLocaleString('id-ID')}</td>
-              <td style="padding: 6px; border: 1px solid #334155; font-weight: bold;">${pctTase}</td>
-              <td style="padding: 6px; border: 1px solid #334155; color: #64748b;">${shot}</td>
-          </tr>
-      `;
+    const rowBg = idx % 2 === 0 ? "#1e293b" : "#172033";
+    htmlRows += `
+      <tr style="background: ${rowBg}; color: #f8fafc;">
+        <td style="padding: 6px; border: 1px solid #334155; font-weight: bold;">${line}</td>
+        <td style="padding: 6px; border: 1px solid #334155;">${total.toLocaleString('id-ID')}</td>
+        <td style="padding: 6px; border: 1px solid #334155; color: #4ade80; font-weight: bold;">${sudah.toLocaleString('id-ID')}</td>
+        <td style="padding: 6px; border: 1px solid #334155; color: #facc15;">${belum.toLocaleString('id-ID')}</td>
+        <td style="padding: 6px; border: 1px solid #334155;">${sisa.toLocaleString('id-ID')}</td>
+        <td style="padding: 6px; border: 1px solid #334155; font-weight: bold;">${pctTase}</td>
+        <td style="padding: 6px; border: 1px solid #334155; color: #64748b;">${shot}</td>
+      </tr>
+    `;
   });
   const grandPct = grandTotal > 0 ? ((grandSudah / grandTotal) * 100).toFixed(2) + "%" : "0.00%";
 
@@ -1012,10 +1100,18 @@ window.renderInventoryRekap = function () {
   const elPct = document.getElementById("inv-progress-pct");
 
   if (elTotal) elTotal.textContent = grandTotal.toLocaleString('id-ID');
-  if (elVibro) elVibro.textContent = grandSisa.toLocaleString('id-ID');
   if (elSudah) elSudah.textContent = grandSudah.toLocaleString('id-ID');
   if (elBelum) elBelum.textContent = grandBelum.toLocaleString('id-ID');
   if (elPct) elPct.textContent = grandPct;
+
+  if (elVibro) {
+    const vibroTotal = window._vibroShotGeojsonCache?.total;
+    if (typeof vibroTotal === "number") {
+      applyVibroShotValueToDom(vibroTotal);
+    } else {
+      window.syncVibroShotRekap(false);
+    }
+  }
 
   tbody.innerHTML = htmlRows || `<tr><td colspan="7" style="padding: 12px; color: #94a3b8;">Tidak ada data poin (.5) pada blok ini.</td></tr>`;
 };
@@ -1032,7 +1128,32 @@ window.toggleInventoryModal = function () {
   }
 };
 
+(function watchVibroShotCell() {
+  const observer = new MutationObserver(() => {
+    const vibroTotal = window._vibroShotGeojsonCache?.total;
+    if (typeof vibroTotal === "number") {
+      applyVibroShotValueToDom(vibroTotal);
+    }
+  });
+
+  const startObserver = () => {
+    if (!document.body || document.body._vibroObserverAttached) return false;
+    document.body._vibroObserverAttached = true;
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true
+    });
+    return true;
+  };
+
+  if (!startObserver()) {
+    document.addEventListener("DOMContentLoaded", startObserver);
+  }
+})();
+
 document.addEventListener("DOMContentLoaded", function () {
+  window.syncVibroShotRekap(false);
   loadInventoryDataset();
 });
 
