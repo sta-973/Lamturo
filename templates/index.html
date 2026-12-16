@@ -1225,7 +1225,8 @@
     // Ganti string kosong "" di bawah ini dengan base URL folder/release kamu
     // Contoh: "https://github.com/sta-973/Lanturo/releases/download/v1.0/"
     // ==========================================
-    const GEOJSON_BASE_URL = "";
+    //const GEOJSON_BASE_URL = "https://github.com/sta-973/lamturo/releases/download/v1.0";
+    const GEOJSON_BASE_URL = "/static/";
 
     function resolveGeoJsonUrl(fileName) {
       if (!GEOJSON_BASE_URL) return fileName;
@@ -1294,7 +1295,44 @@
         return window.cachedProgressData || [];
       }
     }
+    const gzMemoryCache = new Map();
 
+async function loadGeoJsonGz(url, useCache = true) {
+  if (useCache && gzMemoryCache.has(url)) {
+    return gzMemoryCache.get(url);
+  }
+
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(`Gagal memuat ${url} (HTTP ${res.status})`);
+  }
+
+  let jsonData;
+  const encoding = (res.headers.get("content-encoding") || "").toLowerCase();
+
+  if (encoding.includes("gzip")) {
+    jsonData = await res.json();
+  } else if (typeof DecompressionStream !== "undefined" && res.body) {
+    const decompressedStream = res.body.pipeThrough(new DecompressionStream("gzip"));
+    const text = await new Response(decompressedStream).text();
+    jsonData = JSON.parse(text);
+  } else {
+    jsonData = await res.json();
+  }
+
+  if (useCache) {
+    gzMemoryCache.set(url, jsonData);
+  }
+  return jsonData;
+}
+
+async function loadBangunanGzOnce() {
+  const url = typeof resolveGeoJsonUrl === "function"
+    ? resolveGeoJsonUrl("bangunan_leaflet.geojson.gz")
+    : "bangunan_leaflet.geojson.gz";
+
+  return await loadGeoJsonGz(url, true);
+}
     // ==========================================
     // 8. FUNGSI LOAD LAYER TAMBAHAN
     // ==========================================
@@ -2493,5 +2531,6 @@
   </div>
 
   <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+
 </body>
 </html>
