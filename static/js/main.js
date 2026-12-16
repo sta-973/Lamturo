@@ -1591,7 +1591,7 @@ window.searchVillageBoundary = function (rawQuery) {
 };
 
 // --------------------------------------------------------------------------
-// LAYER BANGUNAN_EAST (bangunan_leaflet.geojson) & REKAP PER DESA
+// LAYER BANGUNAN_EAST (bangunan_leaflet.geojson.gz) & REKAP PER DESA
 // --------------------------------------------------------------------------
 window.groupBangunanEast = window.groupBangunanEast || L.layerGroup();
 window._bangunanGeojsonCache = null;
@@ -1601,6 +1601,7 @@ window._bangunanRekapCache = {
   luarDesa: 0,
   rows: []
 };
+let _bangunanLoadingPromise = null;
 
 function pointInRing(pt, ring) {
   const x = pt[0], y = pt[1];
@@ -1874,17 +1875,61 @@ function createBangunanGeoJsonLayer(geojsonData, matchedVillagePerFeature) {
   });
 }
 
-async function loadBangunanEastLayer() {
-  const targetMap = getLeafletMapInstance();
-  if (!targetMap) return;
+async function fetchBangunanGeoJsonOnce() {
+  if (window._bangunanGeojsonCache) {
+    return {
+      json: window._bangunanGeojsonCache,
+      url: typeof resolveGeoJsonUrl === "function"
+        ? resolveGeoJsonUrl("bangunan_leaflet.geojson.gz")
+        : "bangunan_leaflet.geojson.gz"
+    };
+  }
 
+  if (_bangunanLoadingPromise) {
+    return await _bangunanLoadingPromise;
+  }
+
+  _bangunanLoadingPromise = (async () => {
+    let bgnGeojson = null;
+    let bgnUrl = "";
+
+    if (typeof loadBangunanGzOnce === "function") {
+      bgnGeojson = await loadBangunanGzOnce();
+      bgnUrl = typeof resolveGeoJsonUrl === "function"
+        ? resolveGeoJsonUrl("bangunan_leaflet.geojson.gz")
+        : "bangunan_leaflet.geojson.gz";
+    } else if (typeof fetchFirstAvailableJson === "function") {
+      const res = await fetchFirstAvailableJson(BANGUNAN_GEOJSON_URLS);
+      bgnGeojson = res.json;
+      bgnUrl = res.url;
+    }
+
+    if (!bgnGeojson || !Array.isArray(bgnGeojson.features)) {
+      return { json: null, url: bgnUrl };
+    }
+
+    const validFeatures = bgnGeojson.features.filter(
+      f => f && f.geometry && f.geometry.coordinates
+    );
+    const normalized = { ...bgnGeojson, features: validFeatures };
+    window._bangunanGeojsonCache = normalized;
+    return { json: normalized, url: bgnUrl };
+  })().finally(() => {
+    _bangunanLoadingPromise = null;
+  });
+
+  return await _bangunanLoadingPromise;
+}
+
+async function loadBangunanEastLayer(options = { showOnMap: true }) {
+  const targetMap = getLeafletMapInstance();
   const tbody = document.getElementById("bangunanRekapTableBody");
 
   try {
-    const { json: bgnGeojson, url: bgnUrl } = await fetchFirstAvailableJson(BANGUNAN_GEOJSON_URLS);
+    const { json: bgnGeojson, url: bgnUrl } = await fetchBangunanGeoJsonOnce();
     if (!bgnGeojson || !Array.isArray(bgnGeojson.features)) {
-      console.warn("⚠️ File bangunan_leaflet.geojson tidak ditemukan.");
-      renderBangunanErrorRow(tbody, "File bangunan_leaflet.geojson tidak ditemukan di /static/.");
+      console.warn("⚠️ File bangunan_leaflet.geojson.gz tidak ditemukan atau tidak valid.");
+      renderBangunanErrorRow(tbody, "File bangunan_leaflet.geojson.gz tidak ditemukan.");
       return;
     }
 
@@ -1892,16 +1937,12 @@ async function loadBangunanEastLayer() {
     if (!desaGeojson && typeof loadBatasDesaLayer === "function") {
       desaGeojson = await loadBatasDesaLayer();
     }
-    if (!desaGeojson) {
+    if (!desaGeojson && typeof fetchFirstAvailableJson === "function") {
       const desaRes = await fetchFirstAvailableJson(BATAS_DESA_GEOJSON_URLS);
       desaGeojson = desaRes.json;
     }
 
-    const validFeatures = bgnGeojson.features.filter(
-      f => f && f.geometry && f.geometry.coordinates
-    );
-
-    window._bangunanGeojsonCache = { ...bgnGeojson, features: validFeatures };
+    const validFeatures = bgnGeojson.features;
     window.groupBangunanEast.clearLayers();
     window._bangunanSearchIndex = [];
 
@@ -1969,10 +2010,11 @@ async function loadBangunanEastLayer() {
 
     const bgnLayer = createBangunanGeoJsonLayer(window._bangunanGeojsonCache, matchedVillagePerFeature);
     window.groupBangunanEast.addLayer(bgnLayer);
-    if (!targetMap.hasLayer(window.groupBangunanEast)) {
+
+    if (options.showOnMap && targetMap && !targetMap.hasLayer(window.groupBangunanEast)) {
       window.groupBangunanEast.addTo(targetMap);
     }
-    if (typeof bgnLayer.bringToFront === "function") {
+    if (options.showOnMap && typeof bgnLayer.bringToFront === "function") {
       bgnLayer.bringToFront();
     }
 
@@ -1992,7 +2034,7 @@ async function loadBangunanEastLayer() {
     );
     window.renderBangunanRekapTable();
   } catch (err) {
-    console.error("Gagal memuat bangunan_leaflet.geojson:", err);
+    console.error("Gagal memuat bangunan_leaflet.geojson.gz:", err);
     renderBangunanErrorRow(tbody, `Error memuat bangunan: ${err.message}`);
   }
 }
@@ -2101,7 +2143,7 @@ window.exportBangunanRekapCsv = function () {
   URL.revokeObjectURL(url);
 };
 
-window.toggleBangunanRekapModal = function () {
+window.toggleBangunanRekapModal = async function () {
   const modal = document.getElementById("bangunan-rekap-modal");
   if (!modal) return;
 
@@ -2109,8 +2151,16 @@ window.toggleBangunanRekapModal = function () {
   if (isHidden) {
     modal.style.display = "flex";
     if (!window._bangunanGeojsonCache) {
-      loadBangunanEastLayer();
+      const tbody = document.getElementById("bangunanRekapTableBody");
+      if (tbody) {
+        tbody.innerHTML = `<tr><td colspan="6" style="padding: 14px; text-align: center; color: #94a3b8;">Memuat data bangunan (.geojson.gz)...</td></tr>`;
+      }
+      await loadBangunanEastLayer({ showOnMap: true });
     } else {
+      const targetMap = getLeafletMapInstance();
+      if (targetMap && !targetMap.hasLayer(window.groupBangunanEast)) {
+        window.groupBangunanEast.addTo(targetMap);
+      }
       window.renderBangunanRekapTable();
     }
   } else {
@@ -2118,18 +2168,43 @@ window.toggleBangunanRekapModal = function () {
   }
 };
 
+window.zoomKeDesaDariRekap = function (encodedNamaDesa) {
+  const namaDesa = decodeURIComponent(encodedNamaDesa || "");
+  const targetMap = getLeafletMapInstance();
+  if (targetMap && !targetMap.hasLayer(window.groupBangunanEast)) {
+    window.groupBangunanEast.addTo(targetMap);
+  }
+  toggleBangunanRekapModal();
+  if (namaDesa && typeof window.searchVillageBoundary === "function") {
+    setTimeout(() => window.searchVillageBoundary(namaDesa), 150);
+  }
+};
+
 document.addEventListener("DOMContentLoaded", function () {
   setTimeout(async () => {
-    await loadBatasDesaLayer();
-    await loadBangunanEastLayer();
+    if (typeof loadBatasDesaLayer === "function") {
+      await loadBatasDesaLayer();
+    }
+    const targetMap = getLeafletMapInstance();
+    if (targetMap && typeof targetMap.on === "function") {
+      targetMap.on("overlayadd", function (e) {
+        if (e.layer === window.groupBangunanEast && !window._bangunanGeojsonCache) {
+          loadBangunanEastLayer({ showOnMap: true });
+        }
+      });
+    }
   }, 450);
 
   const searchBoxEl = document.getElementById("searchBox");
   if (searchBoxEl) {
-    searchBoxEl.addEventListener("keydown", function (e) {
+    searchBoxEl.addEventListener("keydown", async function (e) {
       if (e.key !== "Enter") return;
       const val = searchBoxEl.value.trim();
       if (!val) return;
+
+      if (!window._bangunanGeojsonCache) {
+        await loadBangunanEastLayer({ showOnMap: true });
+      }
 
       setTimeout(() => {
         if (document.querySelector(".leaflet-popup")) return;
