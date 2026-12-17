@@ -1857,10 +1857,16 @@ function createBangunanGeoJsonLayer(geojsonData, matchedVillagePerFeature) {
       };
     },
     onEachFeature: function (feature, layer) {
-      const villageName = matchedVillagePerFeature.get(featCounter) || "Luar Batas Desa";
-      featCounter += 1;
+      const featIndex = featCounter++;
+      const villageName =
+          matchedVillagePerFeature.get(featIndex) || "Luar Batas Desa";
 
-      layer.bindPopup(buildBangunanPopupHtml(feature.properties, villageName));
+      layer.on("click", function () {
+        if (!layer.getPopup()) {
+          layer.bindPopup(buildBangunanPopupHtml(feature.properties, villageName));
+        }
+        layer.openPopup();
+      });
 
       const idVal = getBangunanIdValue(feature.properties);
       if (idVal) {
