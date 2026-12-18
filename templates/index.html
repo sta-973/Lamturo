@@ -1229,9 +1229,13 @@
     const GEOJSON_BASE_URL = "/static/";
 
     function resolveGeoJsonUrl(fileName) {
-      if (!GEOJSON_BASE_URL) return fileName;
-      return `${GEOJSON_BASE_URL.replace(/\/+$/, "")}/${fileName.replace(/^\/+/, "")}`;
-    }
+  const cleaned = String(fileName || "")
+    .trim()
+    .replace(/^\/?static\//i, "")
+    .replace(/^\.?\//, "");
+  if (!GEOJSON_BASE_URL) return `/static/${cleaned}`;
+  return `${GEOJSON_BASE_URL.replace(/\/+$/, "")}/${cleaned}`;
+}
 
     // ==========================================
     // FETCH PROGRESS SUPABASE DENGAN CACHE MEMORI
@@ -1595,7 +1599,7 @@ async function loadBangunanGzOnce() {
         }
 
         case "sp_vibro": {
-          loadGeoJsonFile(resolveGeoJsonUrl("SP_Vibro_east_leaflet.geojson")).then(data => {
+          loadGeoJsonFile("SP_Vibro_east_leaflet.geojson").then(data => {
             if (data && groupSpPartes) {
               groupSpPartes.clearLayers();
               L.geoJSON(data, {
