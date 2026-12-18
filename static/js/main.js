@@ -851,7 +851,11 @@ function getOffsetSpToken(props) {
 
 async function fetchInventoryJsonOptional(url) {
   try {
-    const res = await fetch(url);
+    const finalUrl =
+      typeof resolveGeoJsonUrl === "function"
+        ? resolveGeoJsonUrl(url)
+        : url;
+    const res = await fetch(finalUrl);
     if (!res.ok) return null;
     return await res.json();
   } catch (_) {
