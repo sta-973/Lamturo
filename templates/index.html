@@ -1140,6 +1140,11 @@
     };
 
     async function loadGeoJsonFile(filename) {
+      const cleanName = String(filename || "")
+        .trim()
+        .replace(/^\/?static\//i, "")
+        .replace(/^\.?\//, "");
+
       const localUrl = `/static/${filename}`;
       const supabaseUrl = `https://kimzyjcuqbyxmcixojke.supabase.co/storage/v1/object/public/peta_seismic/${filename}`;
 
@@ -1366,9 +1371,9 @@ async function loadBangunanGzOnce() {
       switch (layerKey) {
         case "partes": {
           Promise.all([
-            loadGeoJsonFile(resolveGeoJsonUrl("east_partes_leaflet.geojson")),
-            loadGeoJsonFile(resolveGeoJsonUrl("central_partes_leaflet.geojson")),
-            loadGeoJsonFile(resolveGeoJsonUrl("west_partes_leaflet.geojson"))
+            loadGeoJsonFile("east_partes_leaflet.geojson"),
+            loadGeoJsonFile("central_partes_leaflet.geojson"),
+            loadGeoJsonFile("west_partes_leaflet.geojson")
           ]).then(([eastPartes, centPartes, westPartes]) => {
             renderPartesLayer(eastPartes, "East");
             renderPartesLayer(centPartes, "Central");
@@ -1378,7 +1383,7 @@ async function loadBangunanGzOnce() {
         }
 
         case "pipa": {
-          loadGeoJsonFile(resolveGeoJsonUrl("Jalur_Pipa_leaflet.geojson")).then(pipaData => {
+          loadGeoJsonFile("Jalur_Pipa_leaflet.geojson").then(pipaData => {
             if (pipaData && groupJalurPipa) {
               groupJalurPipa.clearLayers();
               L.geoJSON(pipaData, { style: { color: "#ff00dd", weight: 4, opacity: 0.9 } })
@@ -1390,7 +1395,7 @@ async function loadBangunanGzOnce() {
         }
 
         case "bm": {
-          loadGeoJsonFile(resolveGeoJsonUrl("East_GPS.geojson")).then(bmData => {
+          loadGeoJsonFile("East_GPS.geojson").then(bmData => {
             if (bmData && groupBM) {
               L.geoJSON(bmData, {
                 pointToLayer: (f, latlng) => {
@@ -1413,7 +1418,7 @@ async function loadBangunanGzOnce() {
         }
 
         case "lintasan": {
-          loadGeoJsonFile(resolveGeoJsonUrl("Text_Lintasan_leaflet.geojson")).then(textLintasanData => {
+          loadGeoJsonFile("Text_Lintasan_leaflet.geojson").then(textLintasanData => {
             if (textLintasanData && groupLintasan) {
               L.geoJSON(textLintasanData, {
                 style: { color: "#00ffff", weight: 3, opacity: 0.9 },
@@ -1437,7 +1442,7 @@ async function loadBangunanGzOnce() {
         }
 
         case "keterangan": {
-          loadGeoJsonFile(resolveGeoJsonUrl("keterangan1_leaflet.geojson")).then(keteranganData => {
+          loadGeoJsonFile("keterangan1_leaflet.geojson").then(keteranganData => {
             if (keteranganData && groupKeterangan) {
               L.geoJSON(keteranganData, {
                 style: { color: "#e67e22", weight: 2, dashArray: "4, 4", fillOpacity: 0.3 },
@@ -1471,7 +1476,7 @@ async function loadBangunanGzOnce() {
             iconAnchor: [13, 13]
           });
 
-          loadGeoJsonFile(resolveGeoJsonUrl("Camp_leaflet.geojson")).then(campData => {
+          loadGeoJsonFile("Camp_leaflet.geojson").then(campData => {
             if (campData && groupCamp) {
               L.geoJSON(campData, {
                 pointToLayer: (f, latlng) => L.marker(latlng, { icon: houseIcon }),
@@ -1487,7 +1492,7 @@ async function loadBangunanGzOnce() {
         }
 
         case "buffer": {
-          loadGeoJsonFile(resolveGeoJsonUrl("Buffer_Line_leaflet.geojson")).then(bufferData => {
+          loadGeoJsonFile("Buffer_Line_leaflet.geojson").then(bufferData => {
             if (bufferData && groupBufferLine) {
               groupBufferLine.clearLayers();
               L.geoJSON(bufferData, {
@@ -1521,7 +1526,7 @@ async function loadBangunanGzOnce() {
         }
 
         case "repeater": {
-          loadGeoJsonFile(resolveGeoJsonUrl("Posisi_Repeater_leaflet.geojson")).then(data => {
+          loadGeoJsonFile("Posisi_Repeater_leaflet.geojson").then(data => {
             if (data && groupRepeater) {
               L.geoJSON(data, {
                 pointToLayer: (f, latlng) => {
@@ -1547,7 +1552,7 @@ async function loadBangunanGzOnce() {
         }
 
         case "vibro": {
-          loadGeoJsonFile(resolveGeoJsonUrl("Posisi_VIBRO__leaflet.geojson")).then(data => {
+          loadGeoJsonFile("Posisi_VIBRO__leaflet.geojson").then(data => {
             if (data && groupVibro) {
               L.geoJSON(data, {
                 pointToLayer: (f, latlng) => {
@@ -1573,7 +1578,7 @@ async function loadBangunanGzOnce() {
         }
 
         case "labo": {
-          loadGeoJsonFile(resolveGeoJsonUrl("Labo_leaflet.geojson")).then(data => {
+          loadGeoJsonFile("Labo_leaflet.geojson").then(data => {
             if (data && groupLaboPartes) {
               L.geoJSON(data, {
                 pointToLayer: (f, latlng) => {
@@ -1617,7 +1622,7 @@ async function loadBangunanGzOnce() {
         }
 
         case "ppv_east": {
-          loadGeoJsonFile(resolveGeoJsonUrl("PPV_east__leaflet.geojson")).then(ppvEastData => {
+          loadGeoJsonFile("PPV_east_leaflet.geojson").then(ppvEastData => {
             if (ppvEastData && groupPPVEast) {
               L.geoJSON(ppvEastData, {
                 pointToLayer: (f, latlng) => {
