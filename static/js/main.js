@@ -16,7 +16,14 @@
  };
  window._vibroShotGeojsonCache = null;
  window._vibroByBlockCache = { east: null, central: null, west: null };
- 
+ const DISABLE_DAILY_PRODUCTION_CLOUD = true;
+
+async function fetchCloudProgressSafe() {
+  if (DISABLE_DAILY_PRODUCTION_CLOUD) return null;
+  return typeof window.fetchCloudProgress === "function"
+    ? await window.fetchCloudProgress()
+    : null;
+}
  let _offsetLoadPromise = null;
  let _inventoryLoadPromise = null;
  
@@ -521,53 +528,61 @@
    };
  };
  
- // --------------------------------------------------------------------------
- // 7. KELOLA DATA POIN SUPABASE
- // --------------------------------------------------------------------------
- window.simpanPoinData = async function () {
-   const tanggal = document.getElementById("input-tanggal")?.value;
-   const line = document.getElementById("input-line")?.value;
-   const tr = document.getElementById("input-tr")?.value;
-   const statusInput = document.getElementById("input-status")?.value;
- 
-   if (!line || !tr) return alert("⚠️ Mohon lengkapi Nomor Line dan Nomor TR!");
- 
-   const updatePayload = { drilling: statusInput };
-   if (tanggal) updatePayload.tanggal = tanggal;
- 
-   const { error } = await supabaseClient
-     .from("progress_seismik")
-     .update(updatePayload)
-     .match({ line: String(line), tr: Number(tr) });
- 
-   if (error) {
-     alert(`❌ Gagal memperbarui: ${error.message}`);
-   } else {
-     alert(`✅ Progress Line ${line} TR ${tr} berhasil diperbarui!`);
-     if (typeof muatDataPeta === "function") muatDataPeta();
-     if (typeof fetchCloudProgress === "function") await fetchCloudProgress(true);
-   }
- };
- 
- window.jalankanHapusPoin = async function () {
-   const lineTarget = document.getElementById("input-line")?.value;
-   const trTarget = document.getElementById("input-tr")?.value;
- 
-   if (!lineTarget || !trTarget) return alert("⚠️ Mohon isi nomor Line dan Nomor TR yang ingin dihapus!");
-   if (!confirm(`Yakin ingin menghapus data Line ${lineTarget} TR ${trTarget} dari database?`)) return;
- 
-   const { error } = await supabaseClient
-     .from("progress_seismik")
-     .delete()
-     .match({ line: String(lineTarget), tr: Number(trTarget) });
- 
-   if (error) {
-     alert(`❌ Gagal menghapus: ${error.message}`);
-   } else {
-     alert("✅ Poin berhasil dihapus dari database!");
-     if (typeof muatDataPeta === "function") muatDataPeta();
-   }
- };
+// --------------------------------------------------------------------------
+// 7. KELOLA DATA POIN SUPABASE
+// --------------------------------------------------------------------------
+window.simpanPoinData = async function () {
+  const tanggal = document.getElementById("input-tanggal")?.value;
+  const line = document.getElementById("input-line")?.value;
+  const tr = document.getElementById("input-tr")?.value;
+  const statusInput = document.getElementById("input-status")?.value;
+
+  if (!line || !tr) return alert("⚠️ Mohon lengkapi Nomor Line dan Nomor TR!");
+
+  const updatePayload = { drilling: statusInput };
+  if (tanggal) updatePayload.tanggal = tanggal;
+
+  const { error } = await supabaseClient
+    .from("progress_seismik")
+    .update(updatePayload)
+    .match({ line: String(line), tr: Number(tr) });
+
+  if (error) {
+    alert(`❌ Gagal memperbarui: ${error.message}`);
+  } else {
+    alert(`✅ Progress Line ${line} TR ${tr} berhasil diperbarui!`);
+    if (typeof DISABLE_DAILY_PRODUCTION_CLOUD === "undefined" || !DISABLE_DAILY_PRODUCTION_CLOUD) {
+      if (typeof muatDataPeta === "function") muatDataPeta();
+      if (typeof fetchCloudProgressSafe === "function") {
+        await fetchCloudProgressSafe();
+      } else if (typeof fetchCloudProgress === "function") {
+        await fetchCloudProgress(true);
+      }
+    }
+  }
+};
+
+window.jalankanHapusPoin = async function () {
+  const lineTarget = document.getElementById("input-line")?.value;
+  const trTarget = document.getElementById("input-tr")?.value;
+
+  if (!lineTarget || !trTarget) return alert("⚠️ Mohon isi nomor Line dan Nomor TR yang ingin dihapus!");
+  if (!confirm(`Yakin ingin menghapus data Line ${lineTarget} TR ${trTarget} dari database?`)) return;
+
+  const { error } = await supabaseClient
+    .from("progress_seismik")
+    .delete()
+    .match({ line: String(lineTarget), tr: Number(trTarget) });
+
+  if (error) {
+    alert(`❌ Gagal menghapus: ${error.message}`);
+  } else {
+    alert("✅ Poin berhasil dihapus dari database!");
+    if (typeof DISABLE_DAILY_PRODUCTION_CLOUD === "undefined" || !DISABLE_DAILY_PRODUCTION_CLOUD) {
+      if (typeof muatDataPeta === "function") muatDataPeta();
+    }
+  }
+};
  
  // --------------------------------------------------------------------------
  // 8. FITUR UKUR JARAK (FIX: ANTI-TEMBUS KLIK PANEL)
