@@ -625,290 +625,318 @@
   }
 
   // ==========================================
-  // 5. SUPABASE CLOUD (SINGLE SOURCE + CACHE)
-  // ==========================================
-  async function fetchCloudProgress(forceRefresh = false) {
-    const now = Date.now();
-    if (
-      !forceRefresh &&
-      Array.isArray(window.cachedProgressData) &&
-      window.cachedProgressData.length > 0 &&
-      (now - lastCloudFetchMs) < CLOUD_CACHE_TTL_MS
-    ) {
-      return window.cachedProgressData;
-    }
+// 5. SUPABASE CLOUD (SINGLE SOURCE + CACHE)
+// ==========================================
+const CLOUD_PAGE_SIZE = 1000;
+const MAX_CLOUD_PAGES = 25; // Batas awal 25.000 baris; naikkan jika perlu tarik penuh
 
-    if (isFetchingCloud && inflightCloudPromise) {
-      return inflightCloudPromise;
-    }
+async function fetchCloudProgress(forceRefresh = false, maxPages = MAX_CLOUD_PAGES) {
+  const now = Date.now();
+  if (
+    !forceRefresh &&
+    Array.isArray(window.cachedProgressData) &&
+    window.cachedProgressData.length > 0 &&
+    (now - lastCloudFetchMs) < CLOUD_CACHE_TTL_MS
+  ) {
+    return window.cachedProgressData;
+  }
 
-    isFetchingCloud = true;
-    inflightCloudPromise = (async () => {
-      try {
-        let allData = [];
-        let from = 0;
-        const step = 1000;
-        let keepFetching = true;
-
-        while (keepFetching) {
-          const { data, error } = await supabaseClient
-            .from("progress_seismik")
-            .select("tanggal, kru, block, line, tr, topo, rintis, bridging, drilling, recording, new_x, new_y, new_z, new_id")
-            .range(from, from + step - 1);
-
-          if (error) {
-            console.error("Gagal ambil cloud:", error);
-            break;
-          }
-
-          if (data && data.length > 0) {
-            allData = allData.concat(data);
-            from += step;
-            if (data.length < step) keepFetching = false;
-          } else {
-            keepFetching = false;
-          }
-        }
-
-        const nextMap = {};
-        allData.forEach(row => {
-          const normBlock = normalizeBlockName(row.block);
-          const normLine = normalizeLine(row.line);
-          const normTr = parseFloat(row.tr);
-          nextMap[`${normBlock}_${normLine}_${normTr}`] = row;
-        });
-
-        cloudProgressMap = nextMap;
-        window.cachedProgressData = allData;
-        lastCloudFetchMs = Date.now();
-        return allData;
-      } catch (err) {
-        console.error("Error Koneksi Supabase:", err);
-        return window.cachedProgressData || [];
-      } finally {
-        isFetchingCloud = false;
-        inflightCloudPromise = null;
-      }
-    })();
-
+  if (isFetchingCloud && inflightCloudPromise) {
     return inflightCloudPromise;
   }
 
-  async function loadOffsetAndCompenLayer() {
-    if (!offsetLayerGroup) {
-      offsetLayerGroup = L.layerGroup().addTo(map);
-    }
+  isFetchingCloud = true;
+  inflightCloudPromise = (async () => {
     try {
-      // Pakai cache dari fetchCloudProgress() agar tidak query select('*') ganda
-      const rows = await fetchCloudProgress(false);
-      offsetLayerGroup.clearLayers();
-      let countDisplayed = 0;
+      const allData = [];
+      let from = 0;
+      let page = 0;
 
-      if (Array.isArray(rows) && rows.length > 0) {
-        rows.forEach(row => {
-          const xNew = row.new_x;
-          const yNew = row.new_y;
+      while (page < maxPages) {
+        const { data, error } = await supabaseClient
+          .from("progress_seismik")
+          .select("tanggal, kru, block, line, tr, topo, rintis, bridging, drilling, recording, new_x, new_y, new_z, new_id")
+          .range(from, from + CLOUD_PAGE_SIZE - 1);
 
-          if (xNew !== null && xNew !== undefined && yNew !== null && yNew !== undefined && !isNaN(xNew) && !isNaN(yNew)) {
-            const finalLat = parseFloat(yNew);
-            const finalLng = parseFloat(xNew);
-            const displayId = row.new_id || row.tr || "Offset";
+        if (error) {
+          console.error("Gagal ambil cloud:", error);
+          break;
+        }
+        if (!Array.isArray(data) || data.length === 0) break;
 
-            let theoLat = finalLat;
-            let theoLng = finalLng;
+        allData.push(...data);
+        page += 1;
+        from += CLOUD_PAGE_SIZE;
 
-            const blockKey = row.block;
-            if (blockKey && rawData[blockKey] && Array.isArray(rawData[blockKey].features)) {
-              const matched = rawData[blockKey].features.find(f => {
-                const p = f.properties || {};
-                return String(getFeatureLine(p)) === String(row.line) && Number(getFeatureTr(p)) === Number(row.tr);
-              });
-              if (matched && matched.geometry && matched.geometry.coordinates) {
-                theoLng = matched.geometry.coordinates[0];
-                theoLat = matched.geometry.coordinates[1];
-              }
-            }
-
-            if (theoLat !== finalLat || theoLng !== finalLng) {
-              const tieLine = L.polyline([[theoLat, theoLng], [finalLat, finalLng]], {
-                color: "#ff9800", weight: 1.2, dashArray: "4, 4", opacity: 0.8
-              });
-              offsetLayerGroup.addLayer(tieLine);
-            }
-
-            const customHtml = `
-              <div style="display:flex; align-items:center; pointer-events:none;">
-                <div style="width:10px; height:10px; background-color:#9c27b0; border-radius:50%; border:1px solid #fff;"></div>
-                <span style="white-space:nowrap; font-size:9px; font-weight:bold; color:#ffffff; text-shadow:1px 1px 2px #000000; margin-left:4px;">
-                  ${displayId}
-                </span>
-              </div>
-            `;
-
-            const finalMarker = L.marker([finalLat, finalLng], {
-              icon: L.divIcon({ className: "offset-point-icon", html: customHtml, iconSize: [60, 20], iconAnchor: [5, 5] })
-            });
-
-            finalMarker.bindPopup(`
-              <div style="font-size:11px; font-family:sans-serif;">
-                <b style="color:#ff9800;">Line:</b> ${row.line || "-"} | <b style="color:#ff9800;">TR:</b> ${row.tr || "-"}<br>
-                <b style="color:#9c27b0;">ID Lapangan (NewID):</b> ${displayId}<br>
-                <b>Status:</b> Offset / Compen Berhasil<br>
-                <hr style="margin:3px 0;">
-                <b>New X:</b> ${xNew}<br>
-                <b>New Y:</b> ${yNew}
-              </div>
-            `);
-            offsetLayerGroup.addLayer(finalMarker);
-            countDisplayed++;
-          }
-        });
+        if (data.length < CLOUD_PAGE_SIZE) break;
       }
-      console.log(`🗺️ Menampilkan ${countDisplayed} titik offset & compen.`);
+
+      const nextMap = {};
+      allData.forEach((row) => {
+        const normBlock = normalizeBlockName(row.block);
+        const normLine = normalizeLine(row.line);
+        const normTr = Number(row.tr);
+        if (!Number.isNaN(normTr)) {
+          nextMap[`${normBlock}_${normLine}_${normTr}`] = row;
+        }
+      });
+
+      cloudProgressMap = nextMap;
+      window.cachedProgressData = allData;
+      lastCloudFetchMs = Date.now();
+      return allData;
     } catch (err) {
-      console.error("Gagal memuat data offset:", err.message);
+      console.error("Error Koneksi Supabase:", err);
+      return window.cachedProgressData || [];
+    } finally {
+      isFetchingCloud = false;
+      inflightCloudPromise = null;
     }
-  }
+  })();
 
-  Chart.register(ChartDataLabels);
+  return inflightCloudPromise;
+}
 
-  const centerTextPlugin = {
-    id: "centerText",
-    beforeDraw(chart) {
-      const { width, height, ctx } = chart;
-      ctx.save();
-      const dataset = chart.data.datasets[0];
-      const totalPoints = dataset.data.reduce((acc, curr) => acc + curr, 0);
-      const totalKmText = chart.config.options.customCumulativeKm || "0.000";
-      const textPointsNum = totalPoints.toLocaleString("id-ID");
+function buildTheoreticalCoordIndex() {
+  const index = new Map();
+  if (!rawData || typeof rawData !== "object") return index;
 
-      const isPortrait = window.innerHeight > window.innerWidth;
-      const isReceiverChart = chart.canvas && chart.canvas.id === "receiverChart";
-      const yOffset = (isPortrait && isReceiverChart) ? -10 : 0;
+  Object.entries(rawData).forEach(([blockKey, collection]) => {
+    const features = collection?.features;
+    if (!Array.isArray(features)) return;
 
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-
-      ctx.font = "bold 9px sans-serif";
-      ctx.fillStyle = "#aaa";
-      ctx.fillText("TOTAL POIN", width / 2, (height / 2) - 46 + yOffset);
-
-      ctx.font = "bold 15px sans-serif";
-      ctx.fillStyle = "#ffffff";
-      ctx.fillText(textPointsNum, width / 2, (height / 2) - 30 + yOffset);
-
-      ctx.font = "bold 9px sans-serif";
-      ctx.fillStyle = "#aaa";
-      ctx.fillText("KUMULATIF JARAK", width / 2, (height / 2) - 6 + yOffset);
-
-      ctx.font = "bold 13px sans-serif";
-      ctx.fillStyle = "#38ef7d";
-      ctx.fillText(`${totalKmText} km`, width / 2, (height / 2) + 10 + yOffset);
-      ctx.restore();
-    }
-  };
-
-  function applyCloudDataToGeoJSON() {
-    if (!cloudProgressMap || Object.keys(cloudProgressMap).length === 0) return;
-
-    const blocks = ["East_Block", "Central_Block", "West_Block"];
-    let matchCount = 0;
-
-    blocks.forEach(blockKey => {
-      if (rawData[blockKey] && Array.isArray(rawData[blockKey].features)) {
-        rawData[blockKey].features.forEach(f => {
-          const p = f.properties || {};
-          p.BlockName = blockKey;
-          const geoLine = getFeatureLine(p);
-          const geoTr = getFeatureTr(p);
-          const normB1 = normalizeBlockName(blockKey);
-
-          const cp =
-            cloudProgressMap[`${normB1}_${geoLine}_${geoTr}`] ||
-            cloudProgressMap[`${blockKey}_${geoLine}_${geoTr}`] ||
-            cloudProgressMap[`east_block_leaflet_${geoLine}_${geoTr}`] ||
-            cloudProgressMap[`East_Block_leaflet_${geoLine}_${geoTr}`];
-
-          if (cp) {
-            matchCount++;
-            p.Tanggal = cp.tanggal;
-            p.Kru = cp.kru;
-            p.topo = String(cp.topo || "0");
-            p.rintis = String(cp.rintis || "0");
-            p.bridging = String(cp.bridging || "0");
-            p.drilling = String(cp.drilling || "0");
-            p.recording = String(cp.recording || "0");
-
-            let st = 0;
-            if (String(p.recording) === "5" || String(p.recording) === "1") st = 5;
-            else if (String(p.drilling) === "4" || String(p.drilling) === "1") st = 4;
-            else if (String(p.bridging) === "3" || String(p.bridging) === "1") st = 3;
-            else if (String(p.rintis) === "2" || String(p.rintis) === "1") st = 2;
-            else if (String(p.topo) === "1") st = 1;
-            p.status_code = st;
-          }
-        });
-      }
-    });
-    console.log(`🎯 Mencocokkan ${matchCount} titik ke peta GeoJSON.`);
-  }
-
-  async function saveProgressToCloud(recordsArray) {
-    const { error } = await supabaseClient
-      .from("progress_seismik")
-      .upsert(recordsArray, { onConflict: "block,line,tr,tanggal" });
-    if (error) {
-      alert("⚠️ Gagal sync ke Cloud: " + error.message);
-      return false;
-    }
-    return true;
-  }
-
-  function calculateProgress(geojson) {
-    const s = { total: geojson.features.length, topo: 0, rintis: 0, bridging: 0, drilling: 0, recording: 0, uncompleted: 0 };
-    geojson.features.forEach(f => {
+    features.forEach((f) => {
+      const coords = f?.geometry?.coordinates;
+      if (!Array.isArray(coords) || coords.length < 2) return;
       const p = f.properties || {};
-      let hasAnyProgress = false;
-      if (String(p.topo) === "1") { s.topo++; hasAnyProgress = true; }
-      if (String(p.rintis) === "2" || String(p.rintis) === "1") { s.rintis++; hasAnyProgress = true; }
-      if (String(p.bridging) === "3" || String(p.bridging) === "1") { s.bridging++; hasAnyProgress = true; }
-      if (String(p.drilling) === "4" || String(p.drilling) === "1" || String(p.status_code) === "4") { s.drilling++; hasAnyProgress = true; }
-      if (String(p.recording) === "5" || String(p.recording) === "1") { s.recording++; hasAnyProgress = true; }
-      if (!hasAnyProgress) s.uncompleted++;
-    });
-    return s;
-  }
+      const line = String(getFeatureLine(p));
+      const tr = Number(getFeatureTr(p));
+      if (Number.isNaN(tr)) return;
 
-  function getOverallCumulativeKm(selectedBlock) {
-    const dbData = window.cachedProgressData || [];
-    if (dbData.length === 0) return "0.000";
-
-    const normSelectedBlock = normalizeBlockName(selectedBlock);
-    const rawGroupMap = {};
-
-    dbData.forEach(row => {
-      const normRowBlock = normalizeBlockName(row.block);
-      if (selectedBlock !== "ALL" && normRowBlock !== normSelectedBlock) return;
-      const kru = row.kru ? String(row.kru).trim() : "Kru Undefined";
-      const line = row.line ? String(row.line).trim() : "-";
-      const tgl = row.tanggal ? String(row.tanggal).trim() : "1970-01-01";
-      const trVal = parseFloat(row.tr);
-      const groupKey = `${tgl}_${kru}_${line}`;
-      if (!rawGroupMap[groupKey]) rawGroupMap[groupKey] = { trSet: new Set() };
-      if (!isNaN(trVal)) rawGroupMap[groupKey].trSet.add(trVal);
-    });
-
-    let totalMeter = 0;
-    const trIntervalMeter = 12.5;
-    Object.keys(rawGroupMap).forEach(key => {
-      const trSet = rawGroupMap[key].trSet;
-      if (trSet.size > 0) {
-        const trArray = Array.from(trSet).sort((a, b) => a - b);
-        totalMeter += ((trArray[trArray.length - 1] - trArray[0]) * trIntervalMeter);
+      const key = `${normalizeBlockName(blockKey)}_${line}_${tr}`;
+      if (!index.has(key)) {
+        index.set(key, { lng: coords[0], lat: coords[1] });
       }
     });
-    return (totalMeter / 1000).toFixed(3);
+  });
+
+  return index;
+}
+
+async function loadOffsetAndCompenLayer() {
+  if (!offsetLayerGroup) {
+    offsetLayerGroup = L.layerGroup().addTo(map);
   }
+
+  try {
+    const rows = await fetchCloudProgress(false);
+    offsetLayerGroup.clearLayers();
+    if (!Array.isArray(rows) || rows.length === 0) {
+      console.log("🗺️ Menampilkan 0 titik offset & compen.");
+      return;
+    }
+
+    const theoIndex = buildTheoreticalCoordIndex();
+    const layers = [];
+
+    rows.forEach((row) => {
+      const xNew = Number(row.new_x);
+      const yNew = Number(row.new_y);
+      if (row.new_x == null || row.new_y == null || Number.isNaN(xNew) || Number.isNaN(yNew)) {
+        return;
+      }
+
+      const displayId = row.new_id || row.tr || "Offset";
+      const key = `${normalizeBlockName(row.block)}_${String(row.line)}_${Number(row.tr)}`;
+      const theo = theoIndex.get(key);
+
+      if (theo && (theo.lat !== yNew || theo.lng !== xNew)) {
+        layers.push(
+          L.polyline([[theo.lat, theo.lng], [yNew, xNew]], {
+            color: "#ff9800",
+            weight: 1.2,
+            dashArray: "4, 4",
+            opacity: 0.8
+          })
+        );
+      }
+
+      const customHtml = `
+        <div style="display:flex; align-items:center; pointer-events:none;">
+          <div style="width:10px; height:10px; background-color:#9c27b0; border-radius:50%; border:1px solid #fff;"></div>
+          <span style="white-space:nowrap; font-size:9px; font-weight:bold; color:#ffffff; text-shadow:1px 1px 2px #000000; margin-left:4px;">
+            ${displayId}
+          </span>
+        </div>
+      `;
+
+      const marker = L.marker([yNew, xNew], {
+        icon: L.divIcon({
+          className: "offset-point-icon",
+          html: customHtml,
+          iconSize: [60, 20],
+          iconAnchor: [5, 5]
+        })
+      }).bindPopup(`
+        <div style="font-size:11px; font-family:sans-serif;">
+          <b style="color:#ff9800;">Line:</b> ${row.line || "-"} | <b style="color:#ff9800;">TR:</b> ${row.tr || "-"}<br>
+          <b style="color:#9c27b0;">ID Lapangan (NewID):</b> ${displayId}<br>
+          <b>Status:</b> Offset / Compen Berhasil<br>
+          <hr style="margin:3px 0;">
+          <b>New X:</b> ${row.new_x}<br>
+          <b>New Y:</b> ${row.new_y}
+        </div>
+      `);
+
+      layers.push(marker);
+    });
+
+    layers.forEach((lyr) => offsetLayerGroup.addLayer(lyr));
+    console.log(`🗺️ Menampilkan ${layers.filter((l) => l instanceof L.Marker).length} titik offset & compen.`);
+  } catch (err) {
+    console.error("Gagal memuat data offset:", err.message);
+  }
+}
+
+Chart.register(ChartDataLabels);
+
+const centerTextPlugin = {
+  id: "centerText",
+  beforeDraw(chart) {
+    const dataset = chart?.data?.datasets?.[0];
+    if (!dataset || !Array.isArray(dataset.data)) return;
+
+    const { width, height, ctx } = chart;
+    ctx.save();
+
+    const totalPoints = dataset.data.reduce((acc, curr) => acc + (Number(curr) || 0), 0);
+    const totalKmText = chart.config?.options?.customCumulativeKm || "0.000";
+    const textPointsNum = totalPoints.toLocaleString("id-ID");
+
+    const isPortrait = window.innerHeight > window.innerWidth;
+    const isReceiverChart = chart.canvas && chart.canvas.id === "receiverChart";
+    const yOffset = (isPortrait && isReceiverChart) ? -10 : 0;
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    ctx.font = "bold 9px sans-serif";
+    ctx.fillStyle = "#aaa";
+    ctx.fillText("TOTAL POIN", width / 2, (height / 2) - 46 + yOffset);
+
+    ctx.font = "bold 15px sans-serif";
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(textPointsNum, width / 2, (height / 2) - 30 + yOffset);
+
+    ctx.font = "bold 9px sans-serif";
+    ctx.fillStyle = "#aaa";
+    ctx.fillText("KUMULATIF JARAK", width / 2, (height / 2) - 6 + yOffset);
+
+    ctx.font = "bold 13px sans-serif";
+    ctx.fillStyle = "#38ef7d";
+    ctx.fillText(`${totalKmText} km`, width / 2, (height / 2) + 10 + yOffset);
+    ctx.restore();
+  }
+};
+
+function applyCloudDataToGeoJSON() {
+  if (!cloudProgressMap || Object.keys(cloudProgressMap).length === 0) return;
+
+  const blocks = ["East_Block", "Central_Block", "West_Block"];
+  let matchCount = 0;
+
+  blocks.forEach((blockKey) => {
+    const features = rawData?.[blockKey]?.features;
+    if (!Array.isArray(features)) return;
+
+    const normBlock = normalizeBlockName(blockKey);
+    features.forEach((f) => {
+      const p = f.properties || {};
+      p.BlockName = blockKey;
+      const geoLine = normalizeLine(getFeatureLine(p));
+      const geoTr = Number(getFeatureTr(p));
+      const cp = cloudProgressMap[`${normBlock}_${geoLine}_${geoTr}`];
+      if (!cp) return;
+
+      matchCount += 1;
+      p.Tanggal = cp.tanggal;
+      p.Kru = cp.kru;
+      p.topo = String(cp.topo || "0");
+      p.rintis = String(cp.rintis || "0");
+      p.bridging = String(cp.bridging || "0");
+      p.drilling = String(cp.drilling || "0");
+      p.recording = String(cp.recording || "0");
+
+      if (p.recording === "5" || p.recording === "1") p.status_code = 5;
+      else if (p.drilling === "4" || p.drilling === "1") p.status_code = 4;
+      else if (p.bridging === "3" || p.bridging === "1") p.status_code = 3;
+      else if (p.rintis === "2" || p.rintis === "1") p.status_code = 2;
+      else if (p.topo === "1") p.status_code = 1;
+      else p.status_code = 0;
+    });
+  });
+
+  console.log(`🎯 Mencocokkan ${matchCount} titik ke peta GeoJSON.`);
+}
+
+async function saveProgressToCloud(recordsArray) {
+  if (!Array.isArray(recordsArray) || recordsArray.length === 0) return true;
+  const { error } = await supabaseClient
+    .from("progress_seismik")
+    .upsert(recordsArray, { onConflict: "block,line,tr,tanggal" });
+
+  if (error) {
+    alert("⚠️ Gagal sync ke Cloud: " + error.message);
+    return false;
+  }
+  return true;
+}
+
+function calculateProgress(geojson) {
+  const s = { total: geojson.features.length, topo: 0, rintis: 0, bridging: 0, drilling: 0, recording: 0, uncompleted: 0 };
+  geojson.features.forEach((f) => {
+    const p = f.properties || {};
+    let hasAnyProgress = false;
+    if (String(p.topo) === "1") { s.topo += 1; hasAnyProgress = true; }
+    if (String(p.rintis) === "2" || String(p.rintis) === "1") { s.rintis += 1; hasAnyProgress = true; }
+    if (String(p.bridging) === "3" || String(p.bridging) === "1") { s.bridging += 1; hasAnyProgress = true; }
+    if (String(p.drilling) === "4" || String(p.drilling) === "1" || String(p.status_code) === "4") { s.drilling += 1; hasAnyProgress = true; }
+    if (String(p.recording) === "5" || String(p.recording) === "1") { s.recording += 1; hasAnyProgress = true; }
+    if (!hasAnyProgress) s.uncompleted += 1;
+  });
+  return s;
+}
+
+function getOverallCumulativeKm(selectedBlock) {
+  const dbData = window.cachedProgressData || [];
+  if (dbData.length === 0) return "0.000";
+
+  const normSelectedBlock = normalizeBlockName(selectedBlock);
+  const rawGroupMap = {};
+
+  dbData.forEach((row) => {
+    const normRowBlock = normalizeBlockName(row.block);
+    if (selectedBlock !== "ALL" && normRowBlock !== normSelectedBlock) return;
+    const kru = row.kru ? String(row.kru).trim() : "Kru Undefined";
+    const line = row.line ? String(row.line).trim() : "-";
+    const tgl = row.tanggal ? String(row.tanggal).trim() : "1970-01-01";
+    const trVal = Number(row.tr);
+    const groupKey = `${tgl}_${kru}_${line}`;
+    if (!rawGroupMap[groupKey]) rawGroupMap[groupKey] = new Set();
+    if (!Number.isNaN(trVal)) rawGroupMap[groupKey].add(trVal);
+  });
+
+  let totalMeter = 0;
+  const trIntervalMeter = 12.5;
+  Object.values(rawGroupMap).forEach((trSet) => {
+    if (trSet.size > 0) {
+      const trArray = Array.from(trSet).sort((a, b) => a - b);
+      totalMeter += (trArray[trArray.length - 1] - trArray[0]) * trIntervalMeter;
+    }
+  });
+
+  return (totalMeter / 1000).toFixed(3);
+}
 
   // ==========================================
   // 6. NAVIGASI & LOAD GEOJSON
